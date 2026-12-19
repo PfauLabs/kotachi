@@ -1,0 +1,16 @@
+Omitting a defaulted functional parameter at a production call site means not all sites bind it to the collaborator.
+
+--- src/main/kotlin/demo/Main.kt
+class Forwarder(
+    private val ready: () -> Boolean,
+    private val send: (Batch) -> CompletableFuture<Boolean>,
+) {
++++
+class Forwarder(
+    private val ready: () -> Boolean,
+    private val send: (Batch) -> CompletableFuture<Boolean> = { CompletableFuture.completedFuture(false) },
+) {
+--- src/main/kotlin/demo/Main.kt
+    Forwarder(send = { batch -> link.send(batch) }, ready = link::ready).push(listOf("b"))
++++
+    Forwarder(ready = link::ready).push(listOf("b"))

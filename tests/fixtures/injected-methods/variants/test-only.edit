@@ -1,0 +1,5 @@
+A class instantiated only from tests stays silent.
+
+--- src/main/kotlin/demo/Main.kt
+    Shipper(link::ready, link::send, System::currentTimeMillis).ship(listOf("hit"))
++++

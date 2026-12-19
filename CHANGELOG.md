@@ -6,6 +6,12 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Add `injected-methods` (`experimental`, `warning`) rule detecting constructors that inject two or more
+  methods of the same collaborator instance as separate function-typed parameters (`link::ready`, `link::send`,
+  or pure forwarding lambdas) at every production call site (bumping `FACTS_FORMAT_VERSION` to 17).
+
 ### Changed
 
 - Upgraded `io.pfaulabs:deslop-jvm-core` to `0.1.5` and resolved it directly from Maven Central (removing the custom GitHub Pages Maven repository).

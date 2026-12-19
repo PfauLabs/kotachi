@@ -1,0 +1,14 @@
+Abstract classes are not directly constructed at call sites and stay silent.
+
+--- src/main/kotlin/demo/Main.kt
+class Shipper(
++++
+abstract class Shipper(
+--- src/main/kotlin/demo/Main.kt
+    Shipper(link::ready, link::send, System::currentTimeMillis).ship(listOf("hit"))
++++
+    object : Shipper(link::ready, link::send, System::currentTimeMillis) {}.ship(listOf("hit"))
+--- src/test/kotlin/demo/MainTest.kt
+        val shipper = Shipper({ true }, { CompletableFuture.completedFuture(true) }, { 0L })
++++
+        val shipper = object : Shipper({ true }, { CompletableFuture.completedFuture(true) }, { 0L }) {}

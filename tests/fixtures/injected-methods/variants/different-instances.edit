@@ -1,0 +1,9 @@
+Methods bound to two different instances of the same collaborator type stay silent.
+
+--- src/main/kotlin/demo/Main.kt
+    val link = CoreLink("core:2107")
+    Shipper(link::ready, link::send, System::currentTimeMillis).ship(listOf("hit"))
++++
+    val link = CoreLink("core:2107")
+    val backup = CoreLink("core:2108")
+    Shipper(link::ready, backup::send, System::currentTimeMillis).ship(listOf("hit"))

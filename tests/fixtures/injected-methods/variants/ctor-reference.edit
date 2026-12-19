@@ -1,0 +1,8 @@
+A constructor reference (`::Shipper`) means callers Kotachi cannot inspect may construct it with other functions.
+
+--- src/main/kotlin/demo/Main.kt
+    Shipper(link::ready, link::send, System::currentTimeMillis).ship(listOf("hit"))
++++
+    val factory = ::Shipper
+    factory(link::ready, link::send, System::currentTimeMillis).ship(listOf("hit"))
+    Shipper(link::ready, link::send, System::currentTimeMillis).ship(listOf("hit"))

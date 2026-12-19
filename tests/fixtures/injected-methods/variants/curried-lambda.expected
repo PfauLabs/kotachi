@@ -1,0 +1,1 @@
+- warning[injected-methods]: constructor `Forwarder` injects 2 methods of `demo.CoreLink` as separate function parameters (`ready`, `send`)

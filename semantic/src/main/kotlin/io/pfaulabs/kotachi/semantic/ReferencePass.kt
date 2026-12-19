@@ -255,6 +255,7 @@ internal class ReferencePass(
         val from = if (kind == RefKind.IMPORT) null else enclosingKey(element)
         val call = callForCallee(element)
         val flags = referenceFlags(element, scope, viaGenerated, kind, call)
+        var boundMethodArgs: List<BoundMethodArg> = emptyList()
         val args = when {
             kind != RefKind.CALL -> emptyList()
 
@@ -263,13 +264,26 @@ internal class ReferencePass(
                 emptyList()
             }
 
-            else -> callArguments.arguments(this, element, symbol, target, from)
+            else -> {
+                boundMethodArgs = extractBoundMethodArgs(this, element, symbol, walker.decls[target])
+                callArguments.arguments(this, element, symbol, target, from)
+            }
         }
         val frames = if (kind == RefKind.CALL) frameBuilder.frames(this, element) else emptyList()
         val (argOf, flowsInto) = argumentFlow.flowOf(this, element, kind, external, scope.unit.isTest)
         val statement = removableStatement(element, kind)
         walker.refs += Ref(
-            from, target, kind, sourceIndex.pos(element), flags.toList(), args, frames, argOf, flowsInto, statement,
+            from,
+            target,
+            kind,
+            sourceIndex.pos(element),
+            flags.toList(),
+            args,
+            frames,
+            argOf,
+            flowsInto,
+            statement,
+            boundMethodArgs,
         )
     }
 
