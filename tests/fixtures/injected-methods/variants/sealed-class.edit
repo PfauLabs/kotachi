@@ -1,0 +1,24 @@
+Sealed classes stay silent.
+
+--- src/main/kotlin/demo/Main.kt
+class Shipper(
++++
+sealed class Shipper(
+--- src/main/kotlin/demo/Main.kt
+        send(Batch(events, now())).join()
+    }
+}
++++
+        send(Batch(events, now())).join()
+    }
+
+    class Default(link: CoreLink) : Shipper(link::ready, link::send, System::currentTimeMillis)
+}
+--- src/main/kotlin/demo/Main.kt
+    Shipper(link::ready, link::send, System::currentTimeMillis).ship(listOf("hit"))
++++
+    Shipper.Default(link).ship(listOf("hit"))
+--- src/test/kotlin/demo/MainTest.kt
+        val shipper = Shipper({ true }, { CompletableFuture.completedFuture(true) }, { 0L })
++++
+        val shipper = Shipper.Default(CoreLink("test"))

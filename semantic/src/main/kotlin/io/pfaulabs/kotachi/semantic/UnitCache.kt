@@ -242,6 +242,7 @@ private fun unitFactsOf(model: ProjectModel): List<UnitFacts> = model.units.sort
         unit.mainClasses.sorted(),
         libraries.sorted(),
         unit.externalArtifacts.sorted(),
+        unit.dependencies.sorted(),
     )
 }
 

@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * Bumped on every change to the shape or meaning of [ProgramFacts]. Facts with another
  * version are never read: they come from another kotachi and are treated as absent.
  */
-const val FACTS_FORMAT_VERSION = 16
+const val FACTS_FORMAT_VERSION = 17
 
 /** Prefix on [Ref.to], [Decl.overrides], [Decl.supertypes], and [Frame.callee] for targets outside the project. */
 const val EXT_PREFIX = "ext|"
@@ -91,6 +91,8 @@ data class UnitFacts(
     val libraries: List<String> = emptyList(),
     /** Resolved external Maven dependency coordinates (`group:artifact:version`). */
     val externalArtifacts: List<String> = emptyList(),
+    /** Units this unit compiles against (direct project dependencies). */
+    val dependencies: List<String> = emptyList(),
 )
 
 @Serializable
@@ -229,6 +231,8 @@ data class Param(
     val defaultPos: Pos? = null,
     /** Annotations on this parameter (for reflective payload detection, etc.). */
     val annotationUses: List<AnnotationFact> = emptyList(),
+    /** True when the parameter's expanded type is a function type or functional (SAM) interface. */
+    val isFunctional: Boolean = false,
 )
 
 @Serializable
@@ -272,6 +276,12 @@ data class Ref(
      * and nothing in it has an effect besides the write, so deleting it deletes nothing else.
      */
     val statement: Pos? = null,
+    /**
+     * For calls to project class constructors with `>= 2` functional parameters: each argument bound to an
+     * instance method via a callable reference (`link::send`) or pure forwarding lambda (`{ link.send(it) }`),
+     * non-empty only when at least two arguments at this call site are bound methods.
+     */
+    val boundMethodArgs: List<BoundMethodArg> = emptyList(),
 ) : Comparable<Ref> {
     override fun compareTo(other: Ref): Int {
         var cmp = pos.compareTo(other.pos)
@@ -319,9 +329,27 @@ data class Ref(
             return cmp
         }
 
-        return compareValues(statement, other.statement)
+        cmp = compareValues(statement, other.statement)
+        if (cmp != 0) {
+            return cmp
+        }
+
+        return compareList(boundMethodArgs, other.boundMethodArgs, ::compareBoundMethodArg)
     }
 }
+
+/** A constructor argument bound to an instance method of a collaborator (`link::send` or `{ link.send(it) }`). */
+@Serializable
+data class BoundMethodArg(
+    /** Index into the constructor's [Decl.params]. */
+    val param: Int,
+    /** Deterministic identity of the receiver expression within the call site (`var:link`, `prop:...`, `this:...`). */
+    val receiverKey: String,
+    /** Fully-qualified erased type name of the receiver instance (`demo.CoreLink`). */
+    val receiverTypeFq: String,
+    /** Simple name of the bound or forwarded instance method (`ready`, `send`). */
+    val methodName: String,
+)
 
 @Serializable
 data class Arg(
@@ -469,4 +497,23 @@ private fun compareFrame(a: Frame, b: Frame): Int {
     }
 
     return compareValues(a.pos, b.pos)
+}
+
+private fun compareBoundMethodArg(a: BoundMethodArg, b: BoundMethodArg): Int {
+    var cmp = a.param.compareTo(b.param)
+    if (cmp != 0) {
+        return cmp
+    }
+
+    cmp = a.receiverKey.compareTo(b.receiverKey)
+    if (cmp != 0) {
+        return cmp
+    }
+
+    cmp = a.receiverTypeFq.compareTo(b.receiverTypeFq)
+    if (cmp != 0) {
+        return cmp
+    }
+
+    return a.methodName.compareTo(b.methodName)
 }

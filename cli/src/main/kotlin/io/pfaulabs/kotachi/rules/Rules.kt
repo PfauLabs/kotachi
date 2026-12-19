@@ -88,6 +88,7 @@ internal val RULES: List<Rule> = listOf(
     OverwideContract,
     BlockingInAsync,
     SingleImplAbstraction,
+    InjectedMethods,
     InertConfigField,
     FakeImplementation,
     WriteOnlyState,

@@ -1,0 +1,7 @@
+When another production call site passes independent behavior, the function types are real abstractions.
+
+--- src/main/kotlin/demo/Main.kt
+    Shipper(link::ready, link::send, System::currentTimeMillis).ship(listOf("hit"))
++++
+    Shipper(link::ready, link::send, System::currentTimeMillis).ship(listOf("hit"))
+    Shipper({ false }, { CompletableFuture.completedFuture(false) }, System::currentTimeMillis).ship(listOf("alt"))

@@ -198,6 +198,7 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
                 typePos = psi.typeReference?.let { sourceIndex.pos(it) },
                 defaultPos = psi.defaultValue?.let { sourceIndex.pos(it) },
                 annotationUses = annotationExtractor.extractParamAnnotations(this, parameter),
+                isFunctional = isFunctionalType(parameter.returnType),
             )
         }
 

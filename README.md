@@ -102,7 +102,7 @@ Without the plugin, add one line to your `AGENTS.md` or `CLAUDE.md`:
 
 ## What it checks
 
-All **11 rules** run by default. Rules graduate to the **`slop`** profile only after proving **≥ 80% precision** across **≥ 30** hand-labeled findings on real repositories.
+All **12 rules** run by default. Rules graduate to the **`slop`** profile only after proving **≥ 80% precision** across **≥ 30** hand-labeled findings on real repositories.
 
 | Rule (`slop`) | Precision | Autofix | Catches |
 |---|---:|:---:|---|
@@ -110,12 +110,12 @@ All **11 rules** run by default. Rules graduate to the **`slop`** profile only a
 | [`overwide-contract`](docs/rules/overwide-contract.md) | 97% | Yes | Nullable parameters of internal functions that no caller passes `null` to |
 | [`blocking-in-async`](docs/rules/blocking-in-async.md) | 89% | — | `suspend` functions and coroutines reaching blocking I/O without `Dispatchers.IO` |
 
-Plus **3 `architecture`** and **5 `experimental`** rules (full docs and noise guards under [`docs/rules/`](docs/rules/)):
+Plus **3 `architecture`** and **6 `experimental`** rules (full docs and noise guards under [`docs/rules/`](docs/rules/)):
 
 | Group | Rules |
 |---|---|
 | **Architecture** | [`package-cycle`](docs/rules/package-cycle.md) · [`long-file`](docs/rules/long-file.md) · [`wide-directory`](docs/rules/wide-directory.md) |
-| **Hollow layers & stubs** | [`single-impl-abstraction`](docs/rules/single-impl-abstraction.md) *(100%)* · [`fake-implementation`](docs/rules/fake-implementation.md) *(100%)* |
+| **Hollow layers & stubs** | [`single-impl-abstraction`](docs/rules/single-impl-abstraction.md) *(100%)* · [`injected-methods`](docs/rules/injected-methods.md) · [`fake-implementation`](docs/rules/fake-implementation.md) *(100%)* |
 | **Dead state & settings** | [`write-only-state`](docs/rules/write-only-state.md) *(autofix, 100%)* · [`inert-config-field`](docs/rules/inert-config-field.md) *(100%)* |
 | **Tests** | [`time-in-test`](docs/rules/time-in-test.md) *(63%)* |
 

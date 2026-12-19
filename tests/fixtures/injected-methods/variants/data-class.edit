@@ -1,0 +1,6 @@
+Data classes are value carriers and stay silent.
+
+--- src/main/kotlin/demo/Main.kt
+class Shipper(
++++
+data class Shipper(

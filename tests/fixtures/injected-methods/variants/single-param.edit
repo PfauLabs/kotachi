@@ -1,0 +1,27 @@
+A single function-typed parameter (one callback) stays silent.
+
+--- src/main/kotlin/demo/Main.kt
+class Forwarder(
+    private val ready: () -> Boolean,
+    private val send: (Batch) -> CompletableFuture<Boolean>,
+) {
+    fun push(events: List<String>) {
+        if (ready()) {
+            send(Batch(events)).join()
+        }
+    }
+}
++++
+class Forwarder(
+    private val send: (Batch) -> CompletableFuture<Boolean>,
+) {
+    fun push(events: List<String>) {
+        send(Batch(events)).join()
+    }
+}
+--- src/main/kotlin/demo/Main.kt
+    Forwarder({ link.ready() }) { link.send(it) }.push(listOf("a"))
+    Forwarder(send = { batch -> link.send(batch) }, ready = link::ready).push(listOf("b"))
++++
+    Forwarder { link.send(it) }.push(listOf("a"))
+    Forwarder(send = { batch -> link.send(batch) }).push(listOf("b"))
