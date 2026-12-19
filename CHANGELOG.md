@@ -6,6 +6,8 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-19
+
 ### Added
 
 - Add `injected-methods` (`experimental`, `warning`) rule detecting constructors that inject two or more
@@ -280,7 +282,8 @@ All notable changes to `kotachi` are documented here. The format follows
   are kept. Java-only modules of the build are read (with their annotation processors' output) so
   Kotlin code that uses them resolves, and the build's Java toolchain is the JDK analyzed against.
 
-[unreleased]: https://github.com/OneMoreLint/kotachi/compare/v0.9.2...HEAD
+[unreleased]: https://github.com/OneMoreLint/kotachi/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/OneMoreLint/kotachi/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/OneMoreLint/kotachi/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/OneMoreLint/kotachi/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/OneMoreLint/kotachi/compare/v0.8.1...v0.9.0
