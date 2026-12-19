@@ -8,8 +8,8 @@ import java.util.TreeMap
 import java.util.TreeSet
 
 /**
- * Flags constructors where two or more function-typed parameters always receive bound instance methods
- * (or pure forwarding lambdas) of the same collaborator instance at every production call site.
+ * Flags constructors where two or more function-typed parameters always receive bound members or
+ * single-collaborator lambdas of the same collaborator instance or `object` at every production call site.
  */
 internal object InjectedMethods : Rule {
     override val meta = RuleMeta(
@@ -59,11 +59,22 @@ internal object InjectedMethods : Rule {
             return false
         }
 
-        if (decl.params.count { it.isFunctional } < 2) {
+        if (decl.params.count { it.isFunctional } < 2 || !hasOwnBehavior(program, decl)) {
             return false
         }
 
         return program.incoming[decl.key].orEmpty().none { it.kind == RefKind.CALLABLE_REF }
+    }
+
+    private fun hasOwnBehavior(program: Program, decl: Decl): Boolean {
+        val hasMethods = program.children[decl.key].orEmpty().any { childKey ->
+            program.decls[childKey]?.kind == DeclKind.FUN
+        }
+        if (hasMethods) {
+            return true
+        }
+
+        return program.outgoing[decl.key].orEmpty().any { it.kind == RefKind.CALL }
     }
 
     private fun collectProductionCalls(program: Program, classKey: String): List<Map<Int, BoundMethodArg>> {
@@ -98,7 +109,7 @@ internal object InjectedMethods : Rule {
             group.methodNames += match.methods
         }
 
-        return bySignature.values.filter { it.paramIndices.size >= 2 }
+        return bySignature.values.filter { it.paramIndices.size >= 2 && it.methodNames.size >= 2 }
     }
 
     private data class ParamMatch(val signature: String, val methods: Set<String>)

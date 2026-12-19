@@ -1,6 +1,0 @@
-A curried lambda adds extra arguments rather than forwarding a method as-is.
-
---- src/main/kotlin/demo/Main.kt
-    Forwarder({ link.ready() }) { link.send(it) }.push(listOf("a"))
-+++
-    Forwarder({ link.ready() }) { link.sendFlagged(it, true) }.push(listOf("a"))

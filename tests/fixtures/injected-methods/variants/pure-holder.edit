@@ -1,0 +1,24 @@
+A pure callback holder with no methods or init logic stays silent (e.g. Compose action bundles).
+
+--- src/main/kotlin/demo/Main.kt
+class Forwarder(
+    private val ready: () -> Boolean,
+    private val send: (Batch) -> CompletableFuture<Boolean>,
+) {
+    fun push(events: List<String>) {
+        if (ready()) {
+            send(Batch(events)).join()
+        }
+    }
+}
++++
+class Forwarder(
+    val ready: () -> Boolean,
+    val send: (Batch) -> CompletableFuture<Boolean>,
+)
+--- src/main/kotlin/demo/Main.kt
+    Forwarder({ link.ready() }) { link.send(it) }.push(listOf("a"))
+    Forwarder(send = { batch -> link.send(batch) }, ready = link::ready).push(listOf("b"))
++++
+    Forwarder({ link.ready() }) { link.send(it) }.ready()
+    Forwarder(send = { batch -> link.send(batch) }, ready = link::ready).ready()

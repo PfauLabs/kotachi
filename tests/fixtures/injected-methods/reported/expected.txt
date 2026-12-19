@@ -8,6 +8,16 @@ warning[injected-methods]: constructor `DbWriter` injects 2 methods of `demo.Dat
    = fix: inject `Database` directly into `DbWriter` instead of passing `connected`, `write` as separate function parameters
    = legit if: these function parameters represent independent behaviors that vary across callers — suppress with `// kotachi-ignore[injected-methods]: <reason>`
 
+warning[injected-methods]: constructor `Dispatcher` injects 2 methods of `demo.Scheduler` as separate function parameters (`onMain`, `offMain`)
+  --> src/main/kotlin/demo/Main.kt:73:7
+   |
+73 | class Dispatcher(
+   |       ^^^^^^^^^^
+   = evidence: parameters `onMain`, `offMain` receive methods of the same `demo.Scheduler` instance at all 1 production call site
+   = evidence: bound methods: `runAsync`, `runSync`
+   = fix: inject `Scheduler` directly into `Dispatcher` instead of passing `onMain`, `offMain` as separate function parameters
+   = legit if: these function parameters represent independent behaviors that vary across callers — suppress with `// kotachi-ignore[injected-methods]: <reason>`
+
 warning[injected-methods]: constructor `Forwarder` injects 2 methods of `demo.CoreLink` as separate function parameters (`ready`, `send`)
   --> src/main/kotlin/demo/Main.kt:33:7
    |
@@ -28,4 +38,14 @@ warning[injected-methods]: constructor `Shipper` injects 2 methods of `demo.Core
    = fix: inject `CoreLink` directly into `Shipper` instead of passing `ready`, `send` as separate function parameters
    = legit if: these function parameters represent independent behaviors that vary across callers — suppress with `// kotachi-ignore[injected-methods]: <reason>`
 
-3 findings in 1 file
+warning[injected-methods]: constructor `StoreReader` injects 2 methods of `demo.Registry` as separate function parameters (`worldName`, `materialIds`)
+  --> src/main/kotlin/demo/Main.kt:87:7
+   |
+87 | class StoreReader(
+   |       ^^^^^^^^^^^
+   = evidence: parameters `worldName`, `materialIds` receive methods of the same `demo.Registry` instance at all 1 production call site
+   = evidence: bound methods: `materials`, `worlds`
+   = fix: inject `Registry` directly into `StoreReader` instead of passing `worldName`, `materialIds` as separate function parameters
+   = legit if: these function parameters represent independent behaviors that vary across callers — suppress with `// kotachi-ignore[injected-methods]: <reason>`
+
+5 findings in 1 file

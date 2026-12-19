@@ -1,0 +1,1 @@
+- warning[injected-methods]: constructor `Dispatcher` injects 2 methods of `demo.Scheduler` as separate function parameters (`onMain`, `offMain`)
