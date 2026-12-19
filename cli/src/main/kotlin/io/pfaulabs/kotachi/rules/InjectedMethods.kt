@@ -4,7 +4,6 @@ import io.pfaulabs.kotachi.semantic.BoundMethodArg
 import io.pfaulabs.kotachi.semantic.Decl
 import io.pfaulabs.kotachi.semantic.DeclKind
 import io.pfaulabs.kotachi.semantic.RefKind
-import io.pfaulabs.kotachi.semantic.UnitFacts
 import java.util.TreeMap
 import java.util.TreeSet
 
@@ -25,16 +24,14 @@ internal object InjectedMethods : Rule {
 
     private val EXCLUDED_CLASS_FLAGS = setOf("data", "value", "inline", "sealed", "expect", "actual", "external")
 
-    private data class ReceiverGroup(
+    private class ReceiverGroup(
         val receiverTypeFq: String,
-        val paramIndices: List<Int>,
-        val methodNames: Set<String>,
+        val paramIndices: MutableList<Int> = ArrayList(),
+        val methodNames: MutableSet<String> = TreeSet(),
     )
 
     override fun check(program: Program): List<Finding> {
         val findings = ArrayList<Finding>()
-        var unitTransDeps: Map<String, Set<String>>? = null
-
         for (decl in program.decls.values) {
             if (!isEligibleClass(program, decl)) {
                 continue
@@ -45,14 +42,8 @@ internal object InjectedMethods : Rule {
                 continue
             }
 
-            val groups = findBoundReceiverGroups(decl, prodCalls)
-            if (groups.isEmpty()) {
-                continue
-            }
-
-            val deps = unitTransDeps ?: computeUnitTransDeps(program.facts.units).also { unitTransDeps = it }
-            for (group in groups) {
-                findings += buildFinding(program, decl, group, prodCalls.size, deps)
+            for (group in findBoundReceiverGroups(prodCalls)) {
+                findings += buildFinding(program, decl, group, prodCalls.size)
             }
         }
 
@@ -72,18 +63,14 @@ internal object InjectedMethods : Rule {
             return false
         }
 
-        return program.incoming[decl.key].orEmpty().none { it.kind == RefKind.CALLABLE_REF && program.isUse(it) }
+        return program.incoming[decl.key].orEmpty().none { it.kind == RefKind.CALLABLE_REF }
     }
 
     private fun collectProductionCalls(program: Program, classKey: String): List<Map<Int, BoundMethodArg>> {
         val calls = program.incoming[classKey].orEmpty()
         val prodCalls = ArrayList<Map<Int, BoundMethodArg>>()
         for (ref in calls) {
-            if (ref.kind != RefKind.CALL || !program.isUse(ref)) {
-                continue
-            }
-
-            if (program.isTestRef(ref) || "generated" in ref.flags) {
+            if (ref.kind != RefKind.CALL || program.isTestRef(ref) || "generated" in ref.flags) {
                 continue
             }
 
@@ -102,51 +89,26 @@ internal object InjectedMethods : Rule {
         return prodCalls
     }
 
-    private fun findBoundReceiverGroups(decl: Decl, prodCalls: List<Map<Int, BoundMethodArg>>): List<ReceiverGroup> {
-        val first = prodCalls.first()
-        val bySignature = TreeMap<String, MutableList<Int>>()
-        val typeBySignature = TreeMap<String, String>()
-        val methodsByParam = TreeMap<Int, Set<String>>()
-
-        for ((paramIdx, baseArg) in first) {
-            val match = matchParamAcrossCalls(decl, paramIdx, baseArg, prodCalls) ?: continue
-            bySignature.getOrPut(match.signature) { ArrayList() } += paramIdx
-            typeBySignature[match.signature] = baseArg.receiverTypeFq
-            methodsByParam[paramIdx] = match.methods
+    private fun findBoundReceiverGroups(prodCalls: List<Map<Int, BoundMethodArg>>): List<ReceiverGroup> {
+        val bySignature = TreeMap<String, ReceiverGroup>()
+        for ((paramIdx, baseArg) in prodCalls.first()) {
+            val match = matchParamAcrossCalls(paramIdx, baseArg, prodCalls) ?: continue
+            val group = bySignature.getOrPut(match.signature) { ReceiverGroup(baseArg.receiverTypeFq) }
+            group.paramIndices += paramIdx
+            group.methodNames += match.methods
         }
 
-        return bySignature.entries.mapNotNull { (sig, indices) ->
-            if (indices.size < 2) {
-                return@mapNotNull null
-            }
-
-            val methods = TreeSet<String>()
-            for (idx in indices) {
-                methods += methodsByParam[idx].orEmpty()
-            }
-
-            val typeFq = typeBySignature[sig] ?: return@mapNotNull null
-            ReceiverGroup(typeFq, indices, methods)
-        }
+        return bySignature.values.filter { it.paramIndices.size >= 2 }
     }
 
     private data class ParamMatch(val signature: String, val methods: Set<String>)
 
     private fun matchParamAcrossCalls(
-        decl: Decl,
         paramIdx: Int,
         baseArg: BoundMethodArg,
         prodCalls: List<Map<Int, BoundMethodArg>>,
     ): ParamMatch? {
-        if (paramIdx !in decl.params.indices || !decl.params[paramIdx].isFunctional) {
-            return null
-        }
-
         val receiverTypeFq = baseArg.receiverTypeFq
-        if (isFunctionalReceiverType(receiverTypeFq)) {
-            return null
-        }
-
         val signature = StringBuilder(receiverTypeFq)
         val methods = TreeSet<String>()
         for (call in prodCalls) {
@@ -162,21 +124,14 @@ internal object InjectedMethods : Rule {
         return ParamMatch(signature.toString(), methods)
     }
 
-    private fun buildFinding(
-        program: Program,
-        decl: Decl,
-        group: ReceiverGroup,
-        callSiteCount: Int,
-        unitTransDeps: Map<String, Set<String>>,
-    ): Finding {
+    private fun buildFinding(program: Program, decl: Decl, group: ReceiverGroup, callSiteCount: Int): Finding {
         val paramNames = group.paramIndices.map { idx -> decl.params[idx].name }
         val formattedParams = paramNames.joinToString(", ") { "`$it`" }
         val formattedMethods = group.methodNames.joinToString(", ") { "`$it`" }
         val simpleCollab = group.receiverTypeFq.substringAfterLast('.')
         val collabDecls = program.declsByFqName[group.receiverTypeFq].orEmpty()
             .filter { it.isType && !program.isGenerated(it) }
-        val accessible = collabDecls.isEmpty() ||
-            collabDecls.any { isUnitAccessible(decl.unit, it.unit, unitTransDeps) }
+        val accessible = collabDecls.isEmpty() || collabDecls.any { isUnitAccessible(program, decl.unit, it.unit) }
         val projectPath = program.units[decl.unit]?.projectPath ?: decl.unit
         val fix = if (accessible) {
             "inject `$simpleCollab` directly into `${decl.name}` instead of passing " +
@@ -205,36 +160,23 @@ internal object InjectedMethods : Rule {
     }
 }
 
-private fun isFunctionalReceiverType(fqName: String): Boolean = fqName.startsWith("kotlin.Function") ||
-    fqName.startsWith("kotlin.coroutines.SuspendFunction") ||
-    fqName.startsWith("kotlin.reflect.KFunction") ||
-    fqName.startsWith("java.util.function.")
-
-private fun computeUnitTransDeps(units: List<UnitFacts>): Map<String, Set<String>> {
-    val direct = TreeMap<String, List<String>>()
-    for (unit in units) {
-        direct[unit.id] = unit.dependencies
+private fun isUnitAccessible(program: Program, fromUnitId: String, targetUnitId: String): Boolean {
+    if (fromUnitId == targetUnitId) {
+        return true
     }
 
-    val trans = TreeMap<String, Set<String>>()
-    for (unit in units) {
-        val reachable = TreeSet<String>()
-        val queue = ArrayDeque(unit.dependencies)
-        while (queue.isNotEmpty()) {
-            val dep = queue.removeFirst()
-            if (reachable.add(dep)) {
-                queue.addAll(direct[dep].orEmpty())
-            }
+    val seen = TreeSet<String>()
+    val queue = ArrayDeque(program.units[fromUnitId]?.dependencies.orEmpty())
+    while (queue.isNotEmpty()) {
+        val dep = queue.removeFirst()
+        if (dep == targetUnitId) {
+            return true
         }
 
-        trans[unit.id] = reachable
+        if (seen.add(dep)) {
+            queue.addAll(program.units[dep]?.dependencies.orEmpty())
+        }
     }
 
-    return trans
+    return false
 }
-
-private fun isUnitAccessible(
-    fromUnitId: String,
-    targetUnitId: String,
-    unitTransDeps: Map<String, Set<String>>,
-): Boolean = fromUnitId == targetUnitId || targetUnitId in unitTransDeps[fromUnitId].orEmpty()

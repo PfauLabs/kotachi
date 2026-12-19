@@ -6,7 +6,6 @@ import org.jetbrains.kotlin.analysis.api.resolution.KaImplicitReceiverValue
 import org.jetbrains.kotlin.analysis.api.resolution.successfulFunctionCallOrNull
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassKind
-import org.jetbrains.kotlin.analysis.api.symbols.KaClassLikeSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaJavaFieldSymbol
@@ -252,32 +251,31 @@ private object ReceiverResolver {
             }.mapNotNull { it.symbol as? KaNamedClassSymbol }.firstOrNull { cls ->
                 cls == owner || cls.isSubClassOf(owner)
             } ?: (owner as? KaNamedClassSymbol) ?: return null
-            val typeFq = classReceiverTypeFq(this, enclosing) ?: return null
+            val typeFq = classReceiverTypeFq(enclosing) ?: return null
             ReceiverInfo("this:$typeFq", typeFq)
         }
 
     fun receiverTypeFq(session: KaSession, type: KaType): String? = with(session) {
-        if (isFunctionalType(type)) {
+        val expanded = type.fullyExpandedType.lowerBoundIfFlexible()
+        if (expanded is KaFunctionType) {
             return null
         }
 
-        val expanded = type.fullyExpandedType.lowerBoundIfFlexible() as? KaClassType ?: return null
-        val classSymbol = expanded.symbol as? KaNamedClassSymbol ?: return null
-        classReceiverTypeFq(this, classSymbol)
+        val classSymbol = (expanded as? KaClassType)?.symbol as? KaNamedClassSymbol ?: return null
+        classReceiverTypeFq(classSymbol)
     }
 
-    private fun classReceiverTypeFq(session: KaSession, classSymbol: KaNamedClassSymbol): String? = with(session) {
+    private fun classReceiverTypeFq(classSymbol: KaNamedClassSymbol): String? {
         if (classSymbol.classKind == KaClassKind.COMPANION_OBJECT || isFunctionalClass(classSymbol)) {
             return null
         }
 
         val fqName = classSymbol.classId?.asFqNameString() ?: return null
-        fqName.takeUnless {
+        return fqName.takeUnless {
             it in IGNORED_RECEIVER_TYPES ||
                 it.startsWith("kotlin.Function") ||
                 it.startsWith("kotlin.coroutines.SuspendFunction") ||
-                it.startsWith("kotlin.reflect.KFunction") ||
-                it.startsWith("java.util.function.")
+                it.startsWith("kotlin.reflect.KFunction")
         }
     }
 
@@ -297,7 +295,6 @@ private object ReceiverResolver {
         expr: KtNameReferenceExpression,
         excludedParams: Set<KaValueParameterSymbol>,
     ): String? = when (val sym = expr.mainReference.resolveToSymbol()) {
-        is KaClassLikeSymbol -> null
         is KaValueParameterSymbol -> if (sym in excludedParams) null else "var:${sym.name.asString()}"
         is KaLocalVariableSymbol -> "var:${sym.name.asString()}"
         is KaPropertySymbol, is KaJavaFieldSymbol -> memberReceiverKey(sym)
