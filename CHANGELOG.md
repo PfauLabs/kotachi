@@ -6,6 +6,18 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `injected-methods`: recognize adapting single-collaborator lambdas (e.g. curried/wrapped arguments) and
+  Kotlin `object` singleton receivers (including property/index chains) when two or more constructor
+  parameters bind distinct members of the same collaborator (bumping `FACTS_FORMAT_VERSION` to 18).
+
+### Fixed
+
+- `injected-methods`: skip pure callback holder classes with no methods or `init` logic (such as Jetpack
+  Compose action bundles), and ignore lambdas that combine multiple collaborators, mutate external state
+  alongside a collaborator, or call through dynamically looked-up service locators.
+
 ## [0.10.0] - 2026-12-19
 
 ### Added

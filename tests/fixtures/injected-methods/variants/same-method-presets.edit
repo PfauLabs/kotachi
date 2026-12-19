@@ -1,0 +1,12 @@
+Multiple lambdas currying the exact same method with different keys/presets stay silent.
+
+--- src/main/kotlin/demo/Main.kt
+    Dispatcher(
+        onMain = { task -> scheduler.runSync("demo", Runnable { task() }) },
+        offMain = { task -> scheduler.runAsync("demo", Runnable { task() }) },
+    ).dispatch {}
++++
+    Dispatcher(
+        onMain = { task -> scheduler.runSync("main", Runnable { task() }) },
+        offMain = { task -> scheduler.runSync("bg", Runnable { task() }) },
+    ).dispatch {}

@@ -1,0 +1,10 @@
+A lambda that combines two collaborators is glue code rather than a single-collaborator substitute.
+
+--- src/main/kotlin/demo/Main.kt
+    Forwarder({ link.ready() }) { link.send(it) }.push(listOf("a"))
++++
+    val db = Database()
+    Forwarder({ link.ready() }) {
+        db.write(it.events.size.toString())
+        link.send(it)
+    }.push(listOf("a"))
