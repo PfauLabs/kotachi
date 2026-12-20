@@ -12,9 +12,9 @@ import java.util.TreeMap
 
 /**
  * Coroutine code that blocks its thread: a suspend function, or a suspend lambda handed to a
- * coroutine builder, that calls a blocking JDK/library function (from declarative [LibraryModels])
- * directly or through plain (non-suspend) project functions, without moving the work to a
- * blocking-friendly dispatcher.
+ * coroutine builder, that calls a blocking JDK/library function (from declarative
+ * [io.pfaulabs.deslop.jvm.model.LibraryModels]) directly or through plain (non-suspend) project
+ * functions, without moving the work to a blocking-friendly dispatcher.
  */
 internal object BlockingInAsync : Rule {
     override val meta = RuleMeta(
@@ -94,9 +94,9 @@ internal object BlockingInAsync : Rule {
                     continue
                 }
 
-                val context = graph.context(ref) as? Context.Coroutine ?: continue
-                val at = context.pos ?: ref.pos
-                groups.getOrPut(at) { CoroutineGroup(context.callee) }.refs += ref
+                val (callee, pos) = graph.context(ref) as? Context.Coroutine ?: continue
+                val at = pos ?: ref.pos
+                groups.getOrPut(at) { CoroutineGroup(callee) }.refs += ref
             }
 
             val seenCallees = TreeMap<String, Int>()
@@ -282,7 +282,7 @@ internal object BlockingInAsync : Rule {
         val header = FindingHeader(
             key = "${decl.key}#coroutine:$callee:$ordinal",
             message = "coroutine body passed to `$builder` in `${program.displayName(decl)}` $summary",
-            pos = hits.first().let { (it.chain.firstOrNull() ?: it.blocking).pos },
+            pos = hits.first().let { (chain, blocking) -> (chain.firstOrNull() ?: blocking).pos },
         )
         return buildFinding(program, header, hits)
     }
@@ -297,14 +297,14 @@ internal object BlockingInAsync : Rule {
 
     private fun buildFinding(program: Program, header: FindingHeader, hits: List<Hit>): Finding {
         val evidence = ArrayList<String>()
-        for (hit in hits.take(SHOWN_CALLS)) {
-            if (hit.chain.isEmpty()) {
-                evidence += "`${hit.blocking.externalFqName}` called at ${hit.blocking.pos}"
+        for ((chain, blocking) in hits.take(SHOWN_CALLS)) {
+            if (chain.isEmpty()) {
+                evidence += "`${blocking.externalFqName}` called at ${blocking.pos}"
             } else {
-                val steps = hit.chain.joinToString(" -> ") { ref ->
-                    "`${program.decls[ref.to]?.let { program.displayName(it) } ?: ref.to}` (${ref.pos})"
+                val steps = chain.joinToString(" -> ") { (val to, val pos) ->
+                    "`${program.decls[to]?.let { program.displayName(it) } ?: to}` ($pos)"
                 }
-                evidence += "call chain: $steps -> `${hit.blocking.externalFqName}` at ${hit.blocking.pos}"
+                evidence += "call chain: $steps -> `${blocking.externalFqName}` at ${blocking.pos}"
             }
         }
 

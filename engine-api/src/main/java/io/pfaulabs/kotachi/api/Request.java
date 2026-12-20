@@ -1,5 +1,6 @@
 package io.pfaulabs.kotachi.api;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,6 +34,7 @@ public record Request(
     String baseline,
     String writeBaseline
 ) implements Serializable {
+    @Serial
     private static final long serialVersionUID = 1L;
 
     public Request {

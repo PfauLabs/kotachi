@@ -149,7 +149,7 @@ internal object InertConfigField : Rule {
      */
     private fun commandPackagePrefix(program: Program, owner: Decl): String? {
         val entrySupers = program.models.roots().entrySupertypes()
-        if (entrySupers.isEmpty()) {
+        if (entrySupers.isEmpty) {
             return null
         }
 

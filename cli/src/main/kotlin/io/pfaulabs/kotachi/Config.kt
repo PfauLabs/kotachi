@@ -244,7 +244,12 @@ private fun unquoteRuleName(raw: String, table: String, name: String, line: Int)
 private fun checkConfigNames(config: Config, name: String) {
     config.profile?.let { validateProfile(it, name) }
 
-    for (rule in config.only.orEmpty() + config.ignore.orEmpty() + config.enabled.keys) {
+    val rules = buildList {
+        addAll(config.only.orEmpty())
+        addAll(config.ignore.orEmpty())
+        addAll(config.enabled.keys)
+    }
+    for (rule in rules) {
         validateRule(rule, name)
     }
 

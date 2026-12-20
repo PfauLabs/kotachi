@@ -86,6 +86,23 @@ jobs:
           git status --porcelain
           test -z "$(git status --porcelain)"
 
+  qodana:
+    name: Qodana
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Qodana Scan
+        uses: JetBrains/qodana-action@v2026.3
+        with:
+          upload-result: true
+
   package:
     name: Package & smoke (${{ matrix.name }})
     runs-on: ${{ matrix.os }}

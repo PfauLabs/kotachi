@@ -217,7 +217,9 @@ internal class AnnotationRefResolver(private val program: Program) {
 
         for (candidateOwner in ownerDecls) {
             ownerAndCompanionMembers(candidateOwner)
-                .filter { (it.kind == DeclKind.FUN || it.kind == DeclKind.PROPERTY) && it.name in names }
+                .filter { (val kind, val name) ->
+                    (kind == DeclKind.FUN || kind == DeclKind.PROPERTY) && name in names
+                }
                 .forEach { mark(it.key) }
         }
     }
@@ -236,15 +238,15 @@ internal class AnnotationRefResolver(private val program: Program) {
 }
 
 private val EXPR_BEAN_MEMBER = Regex(
-    """(?<![A-Za-z0-9_$.])@([A-Za-z_${'$'}][A-Za-z0-9_${'$'}]*)\.([A-Za-z_${'$'}][A-Za-z0-9_${'$'}]*)\s*(\()?""",
+    """(?<![A-Za-z0-9_$.])@([A-Za-z_$][A-Za-z0-9_$]*)\.([A-Za-z_$][A-Za-z0-9_$]*)\s*(\()?""",
 )
 private val EXPR_SELF_MEMBER = Regex(
-    """(?:#root\.target|#this)\.([A-Za-z_${'$'}][A-Za-z0-9_${'$'}]*)\s*(\()?""",
+    """(?:#root\.target|#this)\.([A-Za-z_$][A-Za-z0-9_$]*)\s*(\()?""",
 )
 private val EXPR_TYPE_MEMBER = Regex(
-    """\bT\(\s*([A-Za-z_${'$'}][A-Za-z0-9_${'$'}.]*)\s*\)\.([A-Za-z_${'$'}][A-Za-z0-9_${'$'}]*)\s*(\()?""",
+    """\bT\(\s*([A-Za-z_$][A-Za-z0-9_$.]*)\s*\)\.([A-Za-z_$][A-Za-z0-9_$]*)\s*(\()?""",
 )
-private val SIMPLE_IDENT = Regex("""^[A-Za-z_${'$'}][A-Za-z0-9_${'$'}]*$""")
+private val SIMPLE_IDENT = Regex("""^[A-Za-z_$][A-Za-z0-9_$]*$""")
 
 private fun extractMatchedAttrValues(annotation: AnnotationFact, attrs: Set<String>): List<String> =
     if ("*" in attrs) annotation.allStringArgs() else attrs.flatMap { annotation.attrStrings[it].orEmpty() }

@@ -61,7 +61,7 @@ internal fun fix(session: Session, fixing: FixOptions, viaPlugin: Boolean, out: 
     val sources = Sources(session.root)
     val active = before.triaged.active.filter { it.fingerprint !in session.accepted }
     val plan = plan(Planner(before.program, sources), active, before.triaged.notes)
-    val fileToUnit = before.program.facts.files.associate { it.path to it.unit }
+    val fileToUnit = before.program.facts.files.associate { (path, unit) -> path to unit }
     val fixer = Fixer(session, sources, before.warnings, fileToUnit)
     val fixed = try {
         val kept = fixer.keep(plan.changes, emptyList())
@@ -128,7 +128,7 @@ private fun plan(planner: Planner, findings: List<Finding>, notes: List<Note>): 
     val proposed = ArrayList<Pair<Change, Boolean>>()
     val ordered = findings.mapNotNull { finding -> finding.autofix?.let { finding to it } }
         .sortedWith(compareBy<Pair<Finding, Autofix>> { fixOrder(it.second) }.thenBy(FINDING_ORDER) { it.first })
-    for ((finding, _) in ordered) {
+    for ([finding, _] in ordered) {
         val label = "${finding.pos}: ${finding.rule.name}: ${finding.message}"
         val edits = planner.plan(finding)
         proposed += Change(finding.rule.name, finding.pos, label, edits.orEmpty()) to (edits != null)
@@ -149,7 +149,7 @@ private fun choose(proposed: List<Pair<Change, Boolean>>): Plan {
     val taken = TreeMap<String, MutableList<TextEdit>>()
     val changes = ArrayList<Change>()
     val unmatched = ArrayList<Change>()
-    for ((change, editable) in proposed) {
+    for ([change, editable] in proposed) {
         if (!editable) {
             unmatched += change
             continue
@@ -158,8 +158,10 @@ private fun choose(proposed: List<Pair<Change, Boolean>>): Plan {
         val clashes = change.edits.filter { edit ->
             taken[edit.file].orEmpty().any { it != edit && it.overlaps(edit) }
         }
-        val inDeletion = clashes.isNotEmpty() && change.edits.all { edit ->
-            taken[edit.file].orEmpty().any { it.text.isEmpty() && it.start <= edit.start && edit.end <= it.end }
+        val inDeletion = clashes.isNotEmpty() && change.edits.all { (file, start, end) ->
+            taken[file].orEmpty().any { [_, takenStart, takenEnd, text] ->
+                text.isEmpty() && takenStart <= start && end <= takenEnd
+            }
         }
         when {
             inDeletion -> Unit
@@ -190,7 +192,7 @@ private class Draft(private val sources: Sources) {
     fun text(file: String): String? = if (file in texts) texts[file] else sources.original(file)
 
     fun apply(edits: List<TextEdit>) {
-        for ((file, fileEdits) in edits.groupBy { it.file }.toSortedMap()) {
+        for ([file, fileEdits] in edits.groupBy { it.file }.toSortedMap()) {
             val text = text(file) ?: continue
             val edited = applyEdits(text, fileEdits)
             spans.getOrPut(file) { ArrayList() }.addAll(edited.spans)
@@ -226,9 +228,9 @@ private class Fixer(
     private val dependents: Map<String, Set<String>> = buildDependents(session.loaded.model.units)
 
     /** The null warnings the code had before the fix: only the ones the fix brings up are its to resolve. */
-    private val existing: List<Located> = warnings.mapNotNull { warning ->
-        val text = sources.original(warning.pos.file) ?: return@mapNotNull null
-        Located(warning.pos.file, warning.factory, Lines(text).start(warning.pos))
+    private val existing: List<Located> = warnings.mapNotNull { (pos, factory) ->
+        val text = sources.original(pos.file) ?: return@mapNotNull null
+        Located(pos.file, factory, Lines(text).start(pos))
     }
 
     /** Changes that broke the build on their own, with why. */
@@ -286,9 +288,9 @@ private class Fixer(
         var followUps = 0
         for (round in 0..FOLLOW_UP_ROUNDS) {
             sources.write(draft.texts)
-            val diagnosis = Extractor(session.loaded.model, jdk).diagnose(affectedUnits(draft.texts.keys))
-            diagnosis.errors.firstOrNull()?.let { return Verdict.Bad("${it.pos}: ${it.message}") }
-            val fresh = fresh(diagnosis.warnings, draft)
+            val (errors, warnings) = Extractor(session.loaded.model, jdk).diagnose(affectedUnits(draft.texts.keys))
+            errors.firstOrNull()?.let { (pos, message) -> return Verdict.Bad("$pos: $message") }
+            val fresh = fresh(warnings, draft)
             if (fresh.isEmpty()) {
                 val good = Verdict.Good(draft, followUps)
                 lastGood = changes to good
@@ -319,10 +321,10 @@ private class Fixer(
                 queue.addLast(owner)
             }
 
-            for (unit in session.loaded.model.units) {
-                val inCommon = unit.commonRoots.any { level -> level.any { file.startsWith("$it/") } }
-                if (inCommon && affected.add(unit.id)) {
-                    queue.addLast(unit.id)
+            for ((val id, val commonRoots) in session.loaded.model.units) {
+                val inCommon = commonRoots.any { level -> level.any { file.startsWith("$it/") } }
+                if (inCommon && affected.add(id)) {
+                    queue.addLast(id)
                 }
             }
         }
@@ -342,14 +344,14 @@ private class Fixer(
     /** The warnings the changes brought up: those not at the place, now, of one the code had before. */
     private fun fresh(warnings: List<NullWarning>, draft: Draft): List<NullWarning> {
         val expected = TreeMap<String, Int>()
-        for (warning in existing) {
-            val at = draft.map(warning.file, warning.offset) ?: continue
-            expected.merge("${warning.file}\u0000${warning.factory}\u0000$at", 1, Int::plus)
+        for ((file, factory, offset) in existing) {
+            val at = draft.map(file, offset) ?: continue
+            expected.merge("$file\u0000$factory\u0000$at", 1, Int::plus)
         }
 
-        return warnings.filter { warning ->
-            val text = draft.text(warning.pos.file) ?: return@filter true
-            val key = "${warning.pos.file}\u0000${warning.factory}\u0000${Lines(text).start(warning.pos)}"
+        return warnings.filter { (pos, factory) ->
+            val text = draft.text(pos.file) ?: return@filter true
+            val key = "${pos.file}\u0000$factory\u0000${Lines(text).start(pos)}"
             val left = expected[key] ?: 0
             expected[key] = left - 1
             left <= 0
@@ -377,7 +379,7 @@ private fun render(fixed: Fixed, dryRun: Boolean, viaPlugin: Boolean): String {
     val findings = fixed.applied.filter { it.rule != null }
     val suppressions = fixed.applied.size - findings.size
     val files = findings.flatMap { change -> change.edits.map { it.file } }.toSortedSet().size
-    val (fix, remove) = if (dryRun) "would fix" to "would remove" else "fixed" to "removed"
+    val [fix, remove] = if (dryRun) "would fix" to "would remove" else "fixed" to "removed"
     out.append("kotachi: $fix ${plural(findings.size, "finding")}")
     if (files > 0) {
         out.append(" in ${plural(files, "file")}")
@@ -398,7 +400,7 @@ private fun render(fixed: Fixed, dryRun: Boolean, viaPlugin: Boolean): String {
 
     if (fixed.broken.isNotEmpty()) {
         out.append("kotachi: left ${left(fixed.broken.size)}: the fix breaks the build\n")
-        for ((change, reason) in fixed.broken.sortedBy { it.first.at }) {
+        for ([change, reason] in fixed.broken.sortedBy { it.first.at }) {
             out.append("  ${change.label}\n      $reason\n")
         }
     }
@@ -432,15 +434,15 @@ private fun left(count: Int): String =
 
 /** A line per rule with how many of [rules] name it. */
 private fun byRule(rules: List<String>): String =
-    rules.groupingBy { it }.eachCount().toSortedMap().entries.joinToString("") { (rule, count) ->
+    rules.groupingBy { it }.eachCount().toSortedMap().entries.joinToString("") { [rule, count] ->
         "  ${count.toString().padStart(COUNT_WIDTH)}  $rule\n"
     }
 
 private fun buildDependents(units: List<UnitModel>): Map<String, Set<String>> {
     val map = TreeMap<String, TreeSet<String>>()
-    for (unit in units) {
-        for (dep in (unit.dependencies + unit.friends).toSortedSet()) {
-            map.getOrPut(dep) { TreeSet() }.add(unit.id)
+    for ((val id, val dependencies, val friends) in units) {
+        for (dep in (dependencies + friends).toSortedSet()) {
+            map.getOrPut(dep) { TreeSet() }.add(id)
         }
     }
 

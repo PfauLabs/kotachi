@@ -115,7 +115,7 @@ internal class DirectiveReader(
                         match.groupValues[2].split(',').map { it.trim() }.filter { it.isNotEmpty() }.sorted()
                     val reason = match.groupValues[3].trim().removeSuffix("*/").trim().takeIf { it.isNotEmpty() }
                     val at = sourceIndex.pos(comment)
-                    val (startLine, endLine) = if (scope == "line") directiveLines(comment, at) else 0 to 0
+                    val [startLine, endLine] = if (scope == "line") directiveLines(comment, at) else 0 to 0
                     result += Directive(at, scope, rules, reason, startLine, endLine)
                 }
             },
@@ -217,7 +217,7 @@ private fun stringLiterals(expression: KtExpression): List<String> = when (expre
             .mapNotNull { it.getArgumentExpression() }
             .flatMap { stringLiterals(it) }
 
-    is KtCollectionLiteralExpression -> expression.getInnerExpressions().flatMap { stringLiterals(it) }
+    is KtCollectionLiteralExpression -> expression.innerExpressions.flatMap { stringLiterals(it) }
 
     else -> emptyList()
 }
@@ -256,6 +256,6 @@ private fun leadingComment(element: PsiElement): String? {
 }
 
 private val DIRECTIVE =
-    Regex("""kotachi-ignore(-file)?\[([A-Za-z0-9,\- ]*)\]\s*:?(.*)""", RegexOption.DOT_MATCHES_ALL)
+    Regex("""kotachi-ignore(-file)?\[([A-Za-z0-9,\- ]*)]\s*:?(.*)""", RegexOption.DOT_MATCHES_ALL)
 
 private val GENERATED_MARKER = Regex("""@generated|[Aa]uto-?generated|DO NOT EDIT|[Gg]enerated by""")

@@ -16,7 +16,7 @@ internal class SourceIndex(root: Path, filesByUnit: Map<String, List<KtFile>>) {
     private val lineStarts = IdentityHashMap<KtFile, IntArray>() // determinism: lookup only
 
     init {
-        for ((unitId, files) in filesByUnit) {
+        for ([unitId, files] in filesByUnit) {
             for (file in files) {
                 unitByFile[file] = unitId
             }

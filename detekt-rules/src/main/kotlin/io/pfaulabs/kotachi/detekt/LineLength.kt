@@ -23,7 +23,7 @@ class LineLength(config: Config) : Rule(config, "Lines are at most $MAX characte
         super.visit(root)
         val path = Path.of(root.virtualFilePath)
         var offset = 0
-        for ((index, line) in root.text.split('\n').withIndex()) {
+        for ([index, line] in root.text.split('\n').withIndex()) {
             if (line.length > MAX) {
                 val element = root.findElementAt(offset + MAX)
                 if (element != null && !isRawStringContent(element, offset + line.trimEnd().length)) {

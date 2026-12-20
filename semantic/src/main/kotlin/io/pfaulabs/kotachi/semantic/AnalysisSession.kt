@@ -159,7 +159,7 @@ internal class AnalysisSessionBuilder(
                 // `expect`s; each level refines the ones before it.
                 val levels = commonLevels(unit)
                 val common = ArrayList<KaSourceModule>()
-                for ((index, level) in levels.withIndex()) {
+                for ([index, level] in levels.withIndex()) {
                     common += buildKtSourceModule {
                         level.forEach(::addSourceRoot)
                         configure("${unit.id}$COMMON_SEPARATOR$index")
@@ -202,7 +202,7 @@ internal class AnalysisSessionBuilder(
                     continue
                 }
 
-                val (name, value) = option.removePrefix("$id:").split('=', limit = 2).let {
+                val [name, value] = option.removePrefix("$id:").split('=', limit = 2).let {
                     it[0] to it.getOrElse(1) { "" }
                 }
                 val cliOption = processor.pluginOptions.firstOrNull { it.optionName == name }
@@ -237,7 +237,11 @@ internal class AnalysisSessionBuilder(
      * so `android.util.Log` would stop resolving in production code too. The real class is on
      * the classpath anyway.
      */
-    private fun sourceRoots(unit: UnitModel): List<Path> = (unit.kotlinRoots + unit.javaRoots + unit.generatedRoots)
+    private fun sourceRoots(unit: UnitModel): List<Path> = buildList {
+        addAll(unit.kotlinRoots)
+        addAll(unit.javaRoots)
+        addAll(unit.generatedRoots)
+    }
         .toSortedSet()
         .map { root.resolve(it).normalize() }
         .filter { it.isDirectory() }
@@ -322,7 +326,7 @@ internal fun collectFilesByUnit(
     val filesByUnit = TreeMap<String, ArrayList<Pair<KtFile, String>>>()
     val claimed = TreeSet<String>()
     val sortedModules = modulesWithFiles.entries.sortedBy { it.key.name }
-    for ((module, psiFiles) in sortedModules) {
+    for ([module, psiFiles] in sortedModules) {
         val unit = module.name.substringBefore(COMMON_SEPARATOR)
         val unitFiles = filesByUnit.getOrPut(unit) { ArrayList() }
         val moduleFiles = psiFiles
@@ -336,7 +340,7 @@ internal fun collectFilesByUnit(
         }
     }
 
-    return filesByUnit.mapValuesTo(TreeMap()) { (_, entries) ->
+    return filesByUnit.mapValuesTo(TreeMap()) { [_, entries] ->
         entries.sortedBy { it.second }.map { it.first }
     }
 }
@@ -373,9 +377,9 @@ private fun partitionLibraries(orderedUnits: List<UnitModel>): List<LibraryGroup
     }
 
     val result = ArrayList<LibraryGroup>()
-    for ((target, jarMap) in usersByTargetAndJar) {
+    for ([target, jarMap] in usersByTargetAndJar) {
         val groups = TreeMap<String, Pair<TreeSet<String>, TreeSet<String>>>()
-        for ((jar, unitIds) in jarMap) {
+        for ([jar, unitIds] in jarMap) {
             if (!Files.exists(Path.of(jar))) {
                 continue
             }
@@ -384,7 +388,7 @@ private fun partitionLibraries(orderedUnits: List<UnitModel>): List<LibraryGroup
             groups.getOrPut(groupKey) { TreeSet<String>() to unitIds }.first.add(jar)
         }
 
-        for ((index, entry) in groups.values.withIndex()) {
+        for ([index, entry] in groups.values.withIndex()) {
             result += LibraryGroup(target, index, entry.first, entry.second)
         }
     }

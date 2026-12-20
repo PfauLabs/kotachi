@@ -72,10 +72,10 @@ internal class Sources(private val root: Path) {
             }
 
             val path = root.resolve(file)
-            when {
-                wanted == null -> Files.deleteIfExists(path)
+            when (wanted) {
+                null -> Files.deleteIfExists(path)
 
-                wanted == original.text && original.bytes != null -> Files.write(path, original.bytes)
+                original.text if original.bytes != null -> Files.write(path, original.bytes)
 
                 else -> {
                     val lineEnds = if (original.crlf) wanted.replace("\n", "\r\n") else wanted
@@ -256,8 +256,8 @@ internal class Planner(private val program: Program, private val sources: Source
 
     /** `name: T? = null` becomes `name: T`, and `T?.f()` becomes `T.f()`. */
     private fun nonNull(key: String, slot: Int): List<TextEdit>? {
-        val decl = program.decls[key] ?: return null
-        val param = if (slot == RECEIVER_ARG) decl.receiver else decl.params.getOrNull(slot)
+        (val params, val receiver) = program.decls[key] ?: return null
+        val param = if (slot == RECEIVER_ARG) receiver else params.getOrNull(slot)
         val typePos = param?.typePos ?: return null
         val text = text(typePos.file) ?: return null
         val lines = lines(typePos.file) ?: return null
@@ -416,16 +416,16 @@ internal data class Span(val start: Int, val end: Int, val length: Int)
 /** Where [offset] of the text before [spans] (sorted by start) is after them; null if they replaced it. */
 internal fun mapOffset(offset: Int, spans: List<Span>): Int? {
     var shift = 0
-    for (span in spans) {
-        if (offset < span.start) {
+    for ((start, end, length) in spans) {
+        if (offset < start) {
             break
         }
 
-        if (offset < span.end) {
+        if (offset < end) {
             return null
         }
 
-        shift += span.length - (span.end - span.start)
+        shift += length - (end - start)
     }
 
     return offset + shift
@@ -456,15 +456,15 @@ internal fun applyEdits(text: String, edits: List<TextEdit>): Edited {
     val spans = ArrayList<Span>()
     val seams = TreeSet<Int>()
     var at = 0
-    for (edit in merged) {
-        out.append(text, at, edit.start)
-        spans += Span(edit.start, edit.end, edit.text.length)
-        out.append(edit.text)
-        if (edit.lines) {
+    for ((val start, val end, val replacement = text, val lines) in merged) {
+        out.append(text, at, start)
+        spans += Span(start, end, replacement.length)
+        out.append(replacement)
+        if (lines) {
             seams += out.length
         }
 
-        at = edit.end
+        at = end
     }
     out.append(text, at, text.length)
 

@@ -56,22 +56,12 @@ internal class TextRenderer(
     fun render(report: CheckReport): String {
         val out = StringBuilder()
         for (finding in report.findings) {
-            out.append(paint(ANSI_BOLD_RED, "${finding.rule.severity.id}[${finding.rule.name}]")).append(
-                paint(ANSI_BOLD, ": ${finding.message}"),
-            ).append('\n')
-            snippet(out, finding.pos)
-            for (line in finding.evidence) {
-                out.append(label("evidence")).append(line).append('\n')
-            }
-
-            out.append(label("fix")).append(finding.fix).append('\n')
-            out.append(label("legit if")).append(finding.legitIf).append('\n')
-            out.append('\n')
+            renderFinding(out, finding)
         }
 
-        for (note in report.notes) {
-            out.append(paint(ANSI_BOLD_CYAN, "note")).append(": ").append(note.message).append('\n')
-            note.pos?.let { out.append(paint(ANSI_BLUE, "  --> ")).append(it.toString()).append('\n') }
+        for ((pos, message) in report.notes) {
+            out.append(paint(ANSI_BOLD_CYAN, "note")).append(": ").append(message).append('\n')
+            pos?.let { out.append(paint(ANSI_BLUE, "  --> ")).append(it.toString()).append('\n') }
         }
 
         if (report.notes.isNotEmpty()) {
@@ -81,6 +71,20 @@ internal class TextRenderer(
         out.append(summary(report)).append('\n')
         fixHint(report, fixCommand)?.let { out.append(it).append('\n') }
         return out.toString()
+    }
+
+    private fun renderFinding(out: StringBuilder, finding: Finding) {
+        out.append(paint(ANSI_BOLD_RED, "${finding.rule.severity.id}[${finding.rule.name}]")).append(
+            paint(ANSI_BOLD, ": ${finding.message}"),
+        ).append('\n')
+        snippet(out, finding.pos)
+        for (line in finding.evidence) {
+            out.append(label("evidence")).append(line).append('\n')
+        }
+
+        out.append(label("fix")).append(finding.fix).append('\n')
+        out.append(label("legit if")).append(finding.legitIf).append('\n')
+        out.append('\n')
     }
 
     private fun label(name: String): String = "   ${paint(ANSI_BLUE, "=")} ${paint(ANSI_BOLD, "$name:")} "
@@ -177,10 +181,10 @@ internal object JsonRenderer {
                 }
             }
             putJsonArray("notes") {
-                for (note in report.notes) {
+                for ((pos, message) in report.notes) {
                     addJsonObject {
-                        put("message", note.message)
-                        note.pos?.let { put("location", location(it)) }
+                        put("message", message)
+                        pos?.let { put("location", location(it)) }
                     }
                 }
             }
@@ -202,9 +206,9 @@ internal object JsonRenderer {
 internal object SarifRenderer {
     fun render(report: CheckReport): String {
         val rules = RULES.map { it.meta }
-        val ruleIndices = rules.withIndex().associate { (index, rule) -> rule.name to index }
+        val ruleIndices = rules.withIndex().associate { [index, rule] -> rule.name to index }
         val json = buildJsonObject {
-            put("\$schema", "https://json.schemastore.org/sarif-2.1.0.json")
+            put($$"$schema", "https://json.schemastore.org/sarif-2.1.0.json")
             put("version", "2.1.0")
             putJsonArray("runs") {
                 addJsonObject {

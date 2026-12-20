@@ -68,6 +68,9 @@ data class UnitModel(
     val externalArtifacts: List<String> = emptyList(),
     /** Sibling JVM-language source roots (Groovy, Scala) in the same source set. */
     val otherSourceDirs: List<String> = emptyList(),
-    /** Compiled sibling JVM bytecode directories (Java, Groovy, Scala) for [BytecodeRefScanner]. */
+    /**
+     * Compiled sibling JVM bytecode directories (Java, Groovy, Scala) for
+     * [io.pfaulabs.deslop.jvm.bytecode.BytecodeRefScanner].
+     */
     val otherClassesDirs: List<String> = emptyList(),
 )
