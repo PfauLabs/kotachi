@@ -197,6 +197,12 @@ jobs:
           if ($missingErr -notmatch 'no Java runtime found') { throw "missing Java was not explained: $missingErr" }
           Remove-Item Env:KOTACHI_JAVA_HOME
           exit 0
+      - name: Test install.ps1 against a local release
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:JAVA_HOME = $env:JAVA_HOME_17_X64
+          & .github/scripts/test-install.ps1 -BundlePath "dist/kotachi-${{ inputs.version }}.zip"
 
   # macOS hosted runners can stall in queue; keep macOS smoke advisory so it never blocks
   # publishing the platform-independent JVM distribution (already smoke-tested on Linux & Windows).
@@ -271,11 +277,12 @@ jobs:
           fi
           git tag -a "v${VERSION}" -m "${VERSION}"
           git push origin "v${VERSION}"
-      - name: Add install.sh and checksums
+      - name: Add install scripts and checksums
         run: |
           cp install.sh release-assets/install.sh
+          cp install.ps1 release-assets/install.ps1
           cd release-assets
-          sha256sum kotachi-* install.sh > SHA256SUMS.txt
+          sha256sum kotachi-* install.sh install.ps1 > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Publish the GitHub Release
         env:

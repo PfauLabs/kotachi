@@ -6,6 +6,10 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Add standalone Windows PowerShell installer (`install.ps1`) published alongside GitHub Releases and verified against a local release server in CI.
+
 ## [0.10.1] - 2026-12-19
 
 ### Changed

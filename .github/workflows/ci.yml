@@ -177,6 +177,13 @@ jobs:
           if ($missingErr -notmatch 'no Java runtime found') { throw "missing Java was not explained: $missingErr" }
           Remove-Item Env:KOTACHI_JAVA_HOME
           exit 0
+      - name: Test install.ps1 against a local release
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:JAVA_HOME = $env:JAVA_HOME_17_X64
+          $zip = (Get-ChildItem cli/build/distributions/kotachi-*.zip | Select-Object -First 1).FullName
+          & .github/scripts/test-install.ps1 -BundlePath $zip
       - name: Upload the distribution
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
