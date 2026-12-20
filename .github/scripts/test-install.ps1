@@ -1,0 +1,104 @@
+# Exercises install.ps1 against a local fake of GitHub Releases: no network, no GitHub API.
+# Usage: pwsh .github/scripts/test-install.ps1 -BundlePath cli\build\distributions\kotachi-<version>.zip
+
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$BundlePath
+)
+
+$ErrorActionPreference = "Stop"
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$Installer = Join-Path $RepoRoot "install.ps1"
+$ServerPy = Join-Path $RepoRoot ".github\scripts\fake-release-server.py"
+$BundleFull = (Resolve-Path $BundlePath).Path
+$BundleFile = Split-Path -Leaf $BundleFull
+
+if ($BundleFile -notmatch '^kotachi-(.+)\.zip$') {
+    throw "Unexpected bundle filename: $BundleFile"
+}
+$Version = $Matches[1]
+$Tag = "v$Version"
+
+$Work = Join-Path ([IO.Path]::GetTempPath()) ("kotachi-test-ps1-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $Work -Force | Out-Null
+
+$ServerProc = $null
+try {
+    $RelRoot = Join-Path $Work "releases"
+    $DlDir = Join-Path $RelRoot "download\$Tag"
+    New-Item -ItemType Directory -Path $DlDir -Force | Out-Null
+
+    $ServedZip = Join-Path $DlDir $BundleFile
+    Copy-Item -LiteralPath $BundleFull -Destination $ServedZip
+    $Hash = (Get-FileHash -LiteralPath $ServedZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $SumsFile = Join-Path $DlDir "SHA256SUMS.txt"
+    Set-Content -LiteralPath $SumsFile -Value "$Hash  $BundleFile" -Encoding ASCII
+
+    $PortFile = Join-Path $Work "port.txt"
+    $ServerProc = Start-Process -FilePath "python" -ArgumentList @("-I", "`"$ServerPy`"", "`"$RelRoot`"", "`"$Tag`"", "`"$PortFile`"") -PassThru -NoNewWindow
+    $Deadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path -LiteralPath $PortFile)) {
+        if ($ServerProc.HasExited) { throw "fake-release-server.py exited before it started (exit $($ServerProc.ExitCode))" }
+        if ((Get-Date) -gt $Deadline) { throw "fake-release-server.py did not start in time" }
+        Start-Sleep -Milliseconds 100
+    }
+    $Port = (Get-Content -LiteralPath $PortFile -Raw).Trim()
+    $BaseUrl = "http://127.0.0.1:$Port"
+
+    $InstallHome = Join-Path $Work "install-home"
+
+    # 1. Fresh install via /latest redirect
+    $env:KOTACHI_RELEASES_URL = $BaseUrl
+    $env:KOTACHI_HOME = $InstallHome
+    $env:KOTACHI_NO_MODIFY_PATH = "1"
+    Remove-Item Env:KOTACHI_VERSION -ErrorAction SilentlyContinue
+
+    & $Installer
+    $KotachiBat = Join-Path $InstallHome "bin\kotachi.bat"
+    if (-not (Test-Path -LiteralPath $KotachiBat)) { throw "kotachi.bat not installed" }
+    if (-not (Test-Path -LiteralPath (Join-Path $InstallHome ".kotachi-install"))) { throw ".kotachi-install marker missing" }
+    $VerOut = (& $KotachiBat --version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "kotachi --version failed" }
+    if ($VerOut -ne "kotachi $Version") { throw "expected 'kotachi $Version', got '$VerOut'" }
+    Write-Host "PASS fresh install: $VerOut"
+
+    # 2. Re-install over existing marked KOTACHI_HOME with explicit KOTACHI_VERSION
+    $env:KOTACHI_VERSION = $Version
+    & $Installer
+    Write-Host "PASS upgrade over existing KOTACHI_HOME"
+
+    # 3. Refuse to clobber unrelated non-empty directory
+    $ForeignDir = Join-Path $Work "foreign"
+    New-Item -ItemType Directory -Path $ForeignDir -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $ForeignDir "keep.txt") -Value "do not delete"
+    $env:KOTACHI_HOME = $ForeignDir
+    $Refused = $false
+    try {
+        & $Installer
+    } catch {
+        $Refused = $true
+    }
+    if (-not $Refused) { throw "install.ps1 should have refused a non-empty foreign KOTACHI_HOME" }
+    if (-not (Test-Path -LiteralPath (Join-Path $ForeignDir "keep.txt"))) { throw "foreign file was deleted" }
+    Write-Host "PASS refuses foreign KOTACHI_HOME"
+
+    # 4. Refuse a checksum mismatch
+    $env:KOTACHI_HOME = $InstallHome
+    Set-Content -LiteralPath $SumsFile -Value ("0" * 64 + "  $BundleFile") -Encoding ASCII
+    $BadSumRefused = $false
+    try {
+        & $Installer
+    } catch {
+        if ($_.Exception.Message -match 'checksum mismatch') {
+            $BadSumRefused = $true
+        }
+    }
+    if (-not $BadSumRefused) { throw "install.ps1 should have refused a checksum mismatch" }
+    Write-Host "PASS refuses checksum mismatch"
+} finally {
+    if ($ServerProc -and -not $ServerProc.HasExited) {
+        Stop-Process -Id $ServerProc.Id -Force -ErrorAction SilentlyContinue
+    }
+    Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
+}

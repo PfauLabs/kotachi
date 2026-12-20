@@ -10,8 +10,8 @@
 #   KOTACHI_RELEASES_URL a mirror of the releases page (default: GitHub)
 #
 # kotachi is one platform-independent archive that runs on Java 17 or newer, so this script
-# works wherever a POSIX shell, curl, tar and a JDK 17+ are available. On Windows, use the
-# .zip from the release page.
+# works wherever a POSIX shell, curl, tar and a JDK 17+ are available. On Windows, use
+# install.ps1 (or the .zip from the release page).
 #
 # It only ever deletes directories it created itself (they carry a .kotachi-install marker).
 set -eu
@@ -34,7 +34,7 @@ fail() {
 case $(uname -s) in
     Linux | Darwin | FreeBSD | OpenBSD | NetBSD) ;;
     MINGW* | MSYS* | CYGWIN*)
-        fail "unsupported platform $(uname -s): on Windows, download kotachi-<version>.zip from $repo_url and run bin\\kotachi.bat"
+        fail "unsupported platform $(uname -s): on Windows, run install.ps1 from PowerShell or unpack kotachi-<version>.zip from $repo_url"
         ;;
     *) fail "unsupported platform $(uname -s): kotachi needs a POSIX system with Java 17 or newer" ;;
 esac
