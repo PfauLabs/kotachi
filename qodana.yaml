@@ -1,0 +1,28 @@
+version: "1.0"
+linter: qodana-jvm-community
+projectJDK: "21"
+profile:
+  name: qodana.recommended
+
+failureConditions:
+  severityThresholds:
+    any: 0
+
+exclude:
+  - name: All
+    paths:
+      - tests
+      - scripts
+      - docs
+      - assets
+  - name: UnstableApiUsage
+    paths:
+      - build-logic
+      - settings.gradle.kts
+      - cli/build.gradle.kts
+      - gradle-plugin/build.gradle.kts
+      - gradle-plugin/src/main/kotlin/io/pfaulabs/kotachi/gradle/KotachiPlugin.kt
+  - name: UnusedSymbol
+    paths:
+      - cli/src/main/kotlin/io/pfaulabs/kotachi/GradleEngine.kt
+      - gradle-plugin/src/main/kotlin/io/pfaulabs/kotachi/gradle/KotachiPlugin.kt

@@ -1,5 +1,6 @@
 package io.pfaulabs.kotachi.api;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.Objects;
 
@@ -11,6 +12,7 @@ import java.util.Objects;
  * @param messages what the CLI would print on stderr: notes, compiler errors, the error that stopped the run
  */
 public record Outcome(int exitCode, String report, String messages) implements Serializable {
+    @Serial
     private static final long serialVersionUID = 1L;
 
     public Outcome {

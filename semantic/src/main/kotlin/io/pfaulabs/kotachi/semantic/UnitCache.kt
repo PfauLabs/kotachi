@@ -124,8 +124,8 @@ internal fun mergeCachedUnits(
     orderedUnits.firstNotNullOfOrNull { cachedByUnit[it.id] }?.let { notes += it.pluginNotes }
 
     var neutralErrors = 0
-    for (unit in orderedUnits) {
-        val cached = cachedByUnit[unit.id] ?: continue
+
+    fun appendUnit(cached: CachedUnit) {
         cached.files.forEach { files[it.path] = it }
         cached.decls.forEach { decls[it.key] = it }
         refs += cached.refs
@@ -135,6 +135,10 @@ internal fun mergeCachedUnits(
         warnings += cached.warnings
         notes += cached.notes
         neutralErrors += cached.neutralErrors
+    }
+
+    for (unit in orderedUnits) {
+        cachedByUnit[unit.id]?.let(::appendUnit)
     }
 
     if (neutralErrors > 0) {
@@ -167,16 +171,16 @@ private fun mergeExternalRefs(items: List<ExternalRefs>): ExternalRefs {
     val bytecodeImpls = TreeMap<String, TreeSet<String>>()
     var scannedOtherBytecode = false
 
-    for (ext in items) {
+    fun mergeItem(ext: ExternalRefs) {
         otherLangIdentifiers += ext.otherLangIdentifiers
         resourceFqNames += ext.resourceFqNames
-        ext.graphqlTypeFields.forEach { (type, fields) ->
+        ext.graphqlTypeFields.forEach { [type, fields] ->
             graphqlTypeFields.getOrPut(type) { TreeSet() }.addAll(fields)
         }
         bytecodeTypes += ext.bytecodeTypes
         bytecodeMethods += ext.bytecodeMethods
         bytecodeFields += ext.bytecodeFields
-        ext.bytecodeImplementorsBySuperFq.forEach { (sup, impls) ->
+        ext.bytecodeImplementorsBySuperFq.forEach { [sup, impls] ->
             bytecodeImpls.getOrPut(sup) { TreeSet() }.addAll(impls)
         }
         if (ext.scannedOtherBytecode) {
@@ -184,14 +188,16 @@ private fun mergeExternalRefs(items: List<ExternalRefs>): ExternalRefs {
         }
     }
 
+    items.forEach(::mergeItem)
+
     return ExternalRefs(
         otherLangIdentifiers = otherLangIdentifiers.toList(),
         resourceFqNames = resourceFqNames.toList(),
-        graphqlTypeFields = graphqlTypeFields.mapValuesTo(TreeMap()) { (_, v) -> v.toList() },
+        graphqlTypeFields = graphqlTypeFields.mapValuesTo(TreeMap()) { [_, v] -> v.toList() },
         bytecodeTypes = bytecodeTypes.toList(),
         bytecodeMethods = bytecodeMethods.toList(),
         bytecodeFields = bytecodeFields.toList(),
-        bytecodeImplementorsBySuperFq = bytecodeImpls.mapValuesTo(TreeMap()) { (_, v) -> v.toList() },
+        bytecodeImplementorsBySuperFq = bytecodeImpls.mapValuesTo(TreeMap()) { [_, v] -> v.toList() },
         scannedOtherBytecode = scannedOtherBytecode,
     )
 }
@@ -204,7 +210,7 @@ internal fun buildDirtyUnits(
     diagnostics: UnitDiagnostics,
 ): List<CachedUnit> {
     val unitByPath = TreeMap<String, String>()
-    walker.fileFacts.values.forEach { unitByPath[it.path] = it.unit }
+    walker.fileFacts.values.forEach { (path, unit) -> unitByPath[path] = unit }
     val filesByUnitId = walker.fileFacts.values.groupBy { it.unit }
     val declsByUnitId = walker.decls.values.filter { it.unit in plan.dirtyUnits }.groupBy { it.unit }
     val refsByUnitId = walker.refs.groupBy { unitByPath[it.pos.file] }
@@ -231,9 +237,11 @@ internal fun buildDirtyUnits(
     }
 }
 
-private fun unitFactsOf(model: ProjectModel): List<UnitFacts> = model.units.sortedBy { it.id }.map { unit ->
+private fun unitFactsOf(model: ProjectModel): List<UnitFacts> = model.units.sortedBy { it.id }.map(::toUnitFacts)
+
+private fun toUnitFacts(unit: UnitModel): UnitFacts {
     val libraries = unit.classpath.map { path -> path.substringAfterLast('/').substringAfterLast('\\') }
-    UnitFacts(
+    return UnitFacts(
         unit.id,
         unit.projectPath,
         unit.sourceSet,

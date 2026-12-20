@@ -102,11 +102,11 @@ internal object InjectedMethods : Rule {
 
     private fun findBoundReceiverGroups(prodCalls: List<Map<Int, BoundMethodArg>>): List<ReceiverGroup> {
         val bySignature = TreeMap<String, ReceiverGroup>()
-        for ((paramIdx, baseArg) in prodCalls.first()) {
-            val match = matchParamAcrossCalls(paramIdx, baseArg, prodCalls) ?: continue
-            val group = bySignature.getOrPut(match.signature) { ReceiverGroup(baseArg.receiverTypeFq) }
+        for ([paramIdx, baseArg] in prodCalls.first()) {
+            val (signature, methods) = matchParamAcrossCalls(paramIdx, baseArg, prodCalls) ?: continue
+            val group = bySignature.getOrPut(signature) { ReceiverGroup(baseArg.receiverTypeFq) }
             group.paramIndices += paramIdx
-            group.methodNames += match.methods
+            group.methodNames += methods
         }
 
         return bySignature.values.filter { it.paramIndices.size >= 2 && it.methodNames.size >= 2 }
@@ -123,13 +123,13 @@ internal object InjectedMethods : Rule {
         val signature = StringBuilder(receiverTypeFq)
         val methods = TreeSet<String>()
         for (call in prodCalls) {
-            val arg = call[paramIdx] ?: return null
-            if (arg.receiverTypeFq != receiverTypeFq) {
+            (val receiverKey, val argTypeFq = receiverTypeFq, val methodName) = call[paramIdx] ?: return null
+            if (argTypeFq != receiverTypeFq) {
                 return null
             }
 
-            signature.append('\u0000').append(arg.receiverKey)
-            methods += arg.methodName
+            signature.append('\u0000').append(receiverKey)
+            methods += methodName
         }
 
         return ParamMatch(signature.toString(), methods)

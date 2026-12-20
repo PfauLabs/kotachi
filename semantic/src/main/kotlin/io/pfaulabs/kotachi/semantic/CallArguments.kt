@@ -32,8 +32,8 @@ internal class CallArguments(
      */
     fun arguments(session: KaSession, element: KtElement, symbol: KaSymbol, target: String, from: String?): List<Arg> {
         return with(session) {
-            val decl = decls[target] ?: return emptyList()
-            if (decl.receiver?.nullable != true && decl.params.none { it.nullable }) {
+            (val params, val receiver) = decls[target] ?: return emptyList()
+            if (receiver?.nullable != true && params.none { it.nullable }) {
                 return emptyList()
             }
 
@@ -43,7 +43,7 @@ internal class CallArguments(
             val parameters = function.valueParameters
             val args = ArrayList<Arg>()
             receiverArgument(resolved, from)?.let { args += it }
-            for ((expression, signature) in resolved.valueArgumentMapping) {
+            for ([expression, signature] in resolved.valueArgumentMapping) {
                 val index = parameters.indexOfFirst { it.name == signature.symbol.name }
                 if (index < 0) {
                     continue

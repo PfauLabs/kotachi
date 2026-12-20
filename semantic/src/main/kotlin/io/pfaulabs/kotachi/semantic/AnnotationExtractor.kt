@@ -80,8 +80,8 @@ internal class AnnotationExtractor {
             }
         }
 
-        return metasByFq.map { (fqName, metas) ->
-            val attrs = attrsByFq[fqName].orEmpty().mapValuesTo(TreeMap()) { (_, values) -> values.distinct() }
+        return metasByFq.map { [fqName, metas] ->
+            val attrs = attrsByFq[fqName].orEmpty().mapValuesTo(TreeMap()) { [_, values] -> values.distinct() }
             AnnotationFact(fqName = fqName, metaAnnotations = metas, attrStrings = attrs)
         }
     }

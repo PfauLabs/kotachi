@@ -91,14 +91,17 @@ internal class ArgumentFlow(private val symbolResolver: SymbolResolver) {
     private fun endsStatement(p: PsiElement): Boolean = p is KtBlockExpression || p is KtDeclaration || p is KtFile
 
     /** The call whose argument [child] is, as an element directly under [p]. */
-    private fun argumentCall(p: PsiElement, child: PsiElement): KtElement? = when {
-        p is KtValueArgument && child == p.getArgumentExpression() ->
+    private fun argumentCall(p: PsiElement, child: PsiElement): KtElement? = when (p) {
+        is KtValueArgument -> if (child == p.getArgumentExpression()) {
             (p.parent as? KtValueArgumentList)?.parent as? KtCallElement ?: p.parent as? KtCallElement
+        } else {
+            null
+        }
 
-        p is KtBinaryExpression ->
+        is KtBinaryExpression ->
             p.operationReference.takeIf { child != it && p.operationToken == KtTokens.IDENTIFIER }
 
-        p is KtTypeArgumentList -> p.parent as? KtCallElement
+        is KtTypeArgumentList -> p.parent as? KtCallElement
 
         else -> null
     }

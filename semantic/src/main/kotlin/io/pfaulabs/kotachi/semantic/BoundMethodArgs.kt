@@ -126,7 +126,7 @@ internal fun extractBoundMethodArgs(
         val resolved = call.resolveToCall()?.successfulFunctionCallOrNull() ?: return emptyList()
         val parameters = ctor.valueParameters
         val found = ArrayList<BoundMethodArg>()
-        for ((expression, signature) in resolved.valueArgumentMapping) {
+        for ([expression, signature] in resolved.valueArgumentMapping) {
             val index = parameters.indexOfFirst { it.name == signature.symbol.name }
             if (index in decl.params.indices && decl.params[index].isFunctional) {
                 BoundMethodClassifier.classifyArg(this, index, expression)?.let { found += it }
@@ -144,8 +144,7 @@ private data class ReceiverInfo(val key: String, val typeFq: String)
 
 private object BoundMethodClassifier {
     fun classifyArg(session: KaSession, paramIndex: Int, raw: KtExpression): BoundMethodArg? = with(session) {
-        val expr = unwrapSamCall(KtPsiUtil.safeDeparenthesize(raw))
-        when (expr) {
+        when (val expr = unwrapSamCall(KtPsiUtil.safeDeparenthesize(raw))) {
             is KtCallableReferenceExpression -> classifyCallableRef(paramIndex, expr)
             is KtLambdaExpression -> classifyLambda(paramIndex, expr)
             else -> null
@@ -164,13 +163,13 @@ private object BoundMethodClassifier {
         val target = expr.callableReference.mainReference.resolveToSymbol() ?: return null
         val memberName = memberTargetName(target) ?: return null
         val receiverExpr = expr.receiverExpression?.let { KtPsiUtil.safeDeparenthesize(it) }
-        val receiver = if (receiverExpr != null) {
+        val (key, typeFq) = if (receiverExpr != null) {
             ReceiverResolver.resolve(this, receiverExpr, emptySet())
         } else {
             ReceiverResolver.resolveImplicitThis(this, expr, target)
         } ?: return null
 
-        return BoundMethodArg(paramIndex, receiver.key, receiver.typeFq, memberName)
+        return BoundMethodArg(paramIndex, key, typeFq, memberName)
     }
 
     private fun KaSession.classifyLambda(paramIndex: Int, lambda: KtLambdaExpression): BoundMethodArg? {
@@ -189,19 +188,19 @@ private object BoundMethodClassifier {
         return collector.toBoundMethodArg(paramIndex)
     }
 
-    internal fun KaSession.memberTargetName(symbol: KaSymbol): String? = when (symbol) {
+    fun KaSession.memberTargetName(symbol: KaSymbol): String? = when (symbol) {
         is KaNamedFunctionSymbol -> if (isMemberCallable(symbol)) symbol.name.asString() else null
         is KaPropertySymbol -> if (isMemberProperty(symbol)) symbol.name.asString() else null
         is KaJavaFieldSymbol -> if (!symbol.isStatic) symbol.name.asString() else null
         else -> null
     }
 
-    internal fun KaSession.isMemberCallable(symbol: KaNamedFunctionSymbol): Boolean {
+    fun KaSession.isMemberCallable(symbol: KaNamedFunctionSymbol): Boolean {
         val owner = symbol.containingDeclaration as? KaClassSymbol ?: return false
         return !symbol.isStatic && owner.classKind != KaClassKind.COMPANION_OBJECT
     }
 
-    internal fun KaSession.isMemberProperty(symbol: KaPropertySymbol): Boolean {
+    fun KaSession.isMemberProperty(symbol: KaPropertySymbol): Boolean {
         val owner = symbol.containingDeclaration as? KaClassSymbol ?: return false
         return !symbol.isStatic && owner.classKind != KaClassKind.COMPANION_OBJECT
     }
@@ -347,7 +346,7 @@ private class LambdaCollaboratorCollector(private val session: KaSession, initia
     }
 
     private fun visitMutation(element: PsiElement) {
-        val (target, rhs) = mutatedBareTarget(element)
+        val [target, rhs] = mutatedBareTarget(element)
         if (target == null) {
             visitChildren(element)
             return

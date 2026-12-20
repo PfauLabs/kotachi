@@ -24,7 +24,7 @@ internal object PackageCycle : Rule {
 
     override fun check(program: Program): List<Finding> {
         val findings = ArrayList<Finding>()
-        for ((unit, graph) in buildPackageGraphs(program)) {
+        for ([unit, graph] in buildPackageGraphs(program)) {
             for (component in stronglyConnected(graph)) {
                 if (component.size < 2) {
                     continue
@@ -43,10 +43,10 @@ internal object PackageCycle : Rule {
     private fun buildPackageGraphs(program: Program): Map<String, Map<String, Map<String, Ref>>> {
         val edges = TreeMap<String, TreeMap<String, TreeMap<String, Ref>>>()
         for (ref in program.facts.refs) {
-            val edge = packageEdge(program, ref) ?: continue
-            edges.getOrPut(edge.unit) { TreeMap() }
-                .getOrPut(edge.fromPackage) { TreeMap() }
-                .merge(edge.toPackage, ref) { old, new -> minOf(old, new) }
+            val (unit, fromPackage, toPackage) = packageEdge(program, ref) ?: continue
+            edges.getOrPut(unit) { TreeMap() }
+                .getOrPut(fromPackage) { TreeMap() }
+                .merge(toPackage, ref) { old, new -> minOf(old, new) }
         }
 
         return edges
@@ -58,13 +58,13 @@ internal object PackageCycle : Rule {
         }
 
         val from = program.decls[ref.from] ?: return null
-        val to = program.decls[ref.to] ?: return null
-        if (from.unit != to.unit || program.isTest(from)) {
+        (val toUnit = unit, val toPos = pos) = program.decls[ref.to] ?: return null
+        if (from.unit != toUnit || program.isTest(from)) {
             return null
         }
 
         val a = program.files[from.pos.file]?.packageName ?: return null
-        val b = program.files[to.pos.file]?.packageName ?: return null
+        val b = program.files[toPos.file]?.packageName ?: return null
         return if (a == b) null else PackageEdge(from.unit, a, b)
     }
 
@@ -85,11 +85,11 @@ internal object PackageCycle : Rule {
         val inside = component.toSortedSet()
         val shown = inside
             .flatMap { a ->
-                graph[a].orEmpty().filterKeys { it in inside }.map { (b, ref) -> Triple(a, b, ref) }
+                graph[a].orEmpty().filterKeys { it in inside }.map { [b, ref] -> Triple(a, b, ref) }
             }
             .sortedBy { it.third.pos }
         val first = shown.first()
-        val edgeLines = shown.take(SHOWN_EDGES).map { (a, b, ref) ->
+        val edgeLines = shown.take(SHOWN_EDGES).map { [a, b, ref] ->
             val target = program.decls[ref.to]?.fqName ?: ref.to.substringAfterLast('|')
             "`$a` -> `$b`: `$target` used at ${ref.pos}"
         }
@@ -173,13 +173,15 @@ internal object LongFile : Rule {
 
     override fun check(program: Program): List<Finding> = program.files.values
         .filter { it.codeLines > LIMIT && program.isProduction(it) }
-        .map { file ->
-            val topLevelCount = program.decls.values.count { it.pos.file == file.path && it.parent == null }
+        .map { (val path, val codeLines) ->
+            val topLevelCount = program.decls.values.count { (val parent, val pos) ->
+                pos.file == path && parent == null
+            }
             Finding(
                 rule = meta,
-                key = "file|${file.path}",
-                message = "`${file.path.substringAfterLast('/')}` has ${file.codeLines} lines of code (limit $LIMIT)",
-                pos = Pos(file.path, 1, 1, 1, 1),
+                key = "file|$path",
+                message = "`${path.substringAfterLast('/')}` has $codeLines lines of code (limit $LIMIT)",
+                pos = Pos(path, 1, 1, 1, 1),
                 evidence = listOf("${plural(topLevelCount, "top-level declaration")} in this file"),
                 fix = meta.fix,
                 legitIf = "the file is one cohesive unit (a parser, a table of data); " +
@@ -216,7 +218,7 @@ internal object WideDirectory : Rule {
             byDirectory.getOrPut(file.path.substringBeforeLast('/', "")) { ArrayList() } += file.path
         }
 
-        return byDirectory.filter { it.value.size > LIMIT }.map { (directory, files) ->
+        return byDirectory.filter { it.value.size > LIMIT }.map { [directory, files] ->
             val sorted = files.sorted()
             val shown = listed(sorted.map { it.substringAfterLast('/') }, SHOWN_FILES)
             Finding(

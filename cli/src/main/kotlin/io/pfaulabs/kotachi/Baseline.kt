@@ -57,7 +57,7 @@ internal object Baseline {
             put(
                 "findings",
                 buildJsonArray {
-                    for ((fingerprint, rule, key) in entries) {
+                    for ([fingerprint, rule, key] in entries) {
                         add(
                             buildJsonObject {
                                 put("fingerprint", fingerprint)

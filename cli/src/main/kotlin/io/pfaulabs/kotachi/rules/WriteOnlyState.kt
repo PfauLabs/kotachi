@@ -138,9 +138,9 @@ internal object WriteOnlyState : Rule {
         val payloadTypes = TreeSet<String>()
         val queue = ArrayDeque<String>()
         for (decl in program.decls.values) {
-            for (param in decl.params) {
-                if (param.annotationUses.any { program.annotationMatches(it) { fq -> fq in payloadAnnos } }) {
-                    enqueueTypeNames(program, param.type, payloadTypes, queue)
+            for ((val type, val annotationUses) in decl.params) {
+                if (annotationUses.any { program.annotationMatches(it) { fq -> fq in payloadAnnos } }) {
+                    enqueueTypeNames(program, type, payloadTypes, queue)
                 }
             }
         }
@@ -208,9 +208,9 @@ internal object WriteOnlyState : Rule {
     }
 
     private fun isExcludedOwner(program: Program, decl: Decl, payloadTypes: Set<String>): Boolean {
-        val parent = program.parentOf(decl) ?: return false
+        (val key, val fqName, val flags) = program.parentOf(decl) ?: return false
         // A data class reads its constructor properties in equals, hashCode, toString and componentN.
-        val isDataCtorProp = "data" in parent.flags && decl.isCtorProperty
-        return isDataCtorProp || parent.fqName in payloadTypes || parent.key in program.nativeVisible
+        val isDataCtorProp = "data" in flags && decl.isCtorProperty
+        return isDataCtorProp || fqName in payloadTypes || key in program.nativeVisible
     }
 }

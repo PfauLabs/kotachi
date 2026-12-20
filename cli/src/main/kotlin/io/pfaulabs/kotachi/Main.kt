@@ -132,7 +132,7 @@ internal fun check(options: Options, out: PrintStream, err: PrintStream = System
     }
 
     val session = openSession(options, err)
-    val triaged = when (val analysis = session.analyze(err)) {
+    val (active, suppressed, notes) = when (val analysis = session.analyze(err)) {
         is Analysis.Failed -> {
             err.print(analysis.report)
             return EXIT_ERROR
@@ -142,17 +142,17 @@ internal fun check(options: Options, out: PrintStream, err: PrintStream = System
     }
 
     if (options.writeBaseline != null) {
-        Baseline.write(options.writeBaseline, triaged.active)
-        err.println("kotachi: wrote ${plural(triaged.active.size, "finding")} to ${options.writeBaseline}")
+        Baseline.write(options.writeBaseline, active)
+        err.println("kotachi: wrote ${plural(active.size, "finding")} to ${options.writeBaseline}")
         return EXIT_CLEAN
     }
 
-    val active = triaged.active.filter { it.fingerprint !in session.accepted }
+    val findings = active.filter { it.fingerprint !in session.accepted }
     val report = CheckReport(
-        findings = active,
-        suppressed = triaged.suppressed,
-        baselined = triaged.active.size - active.size,
-        notes = triaged.notes,
+        findings = findings,
+        suppressed = suppressed,
+        baselined = active.size - findings.size,
+        notes = notes,
     )
     val text = when (options.format) {
         OutputFormat.JSON -> JsonRenderer.render(report)
@@ -167,7 +167,7 @@ internal fun check(options: Options, out: PrintStream, err: PrintStream = System
     }
     out.print(text)
 
-    return if (active.isEmpty()) EXIT_CLEAN else EXIT_FINDINGS
+    return if (findings.isEmpty()) EXIT_CLEAN else EXIT_FINDINGS
 }
 
 internal sealed interface Analysis {
@@ -192,7 +192,7 @@ internal fun analyze(
     }
     val models = Config.resolveModels(Path.of(loaded.model.root), config)
     val extractor = Extractor(loaded.model, jdkOf(loaded), semanticModels = models.semanticModels())
-    val extracted = when (val result = extractor.extract()) {
+    (val facts, val warnings) = when (val result = extractor.extract()) {
         is ExtractionResult.Ok -> {
             for (note in result.notes) {
                 err.println("note: $note")
@@ -213,8 +213,8 @@ internal fun analyze(
                 "the Kotlin frontend reports ${plural(result.errors.size, "compiler error")}, " +
                     "so its facts would be incomplete\n",
             )
-            for (error in shown) {
-                report.append("  ${error.pos}: ${error.message}\n")
+            for ((pos, message) in shown) {
+                report.append("  $pos: $message\n")
             }
 
             if (result.errors.size > shown.size) {
@@ -233,7 +233,7 @@ internal fun analyze(
             return Analysis.Failed(report.toString())
         }
     }
-    val program = Program(extracted.facts, models, loaded.usedByExcluded.toSortedSet())
+    val program = Program(facts, models, loaded.usedByExcluded.toSortedSet())
     val excludedPaths = config.excludePaths.map { Config.compileGlob(it, config.source) }
     progress.say("running ${plural(selected.size, "rule")}")
     val raw = selected
@@ -242,7 +242,7 @@ internal fun analyze(
         .sortedWith(FINDING_ORDER)
 
     val triaged = InlineSuppressions(program, selected.toSet()).apply(raw)
-    return Analysis.Done(program, triaged, extracted.warnings)
+    return Analysis.Done(program, triaged, warnings)
 }
 
 /** The class library the build compiles against: its Java toolchain, else the JDK kotachi runs on. */
@@ -296,7 +296,7 @@ private fun rulesForProfile(profile: String, overrides: Map<String, Boolean>): S
     val selected = RULES.filter { profile == "all" || it.meta.profile.id == profile }
         .map { it.meta.name }
         .toSortedSet()
-    for ((rule, enabled) in overrides) {
+    for ([rule, enabled] in overrides) {
         if (enabled) {
             selected += rule
         } else {

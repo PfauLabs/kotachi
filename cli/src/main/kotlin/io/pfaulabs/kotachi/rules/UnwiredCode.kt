@@ -119,7 +119,7 @@ internal object UnwiredCode : Rule {
         }
 
         // A constructor property is passed by call sites, and an `actual` without its `expect` breaks the build.
-        val deletable = members.all { it.extent != null && "actual" !in it.flags }
+        val deletable = members.all { (val extent, val flags) -> extent != null && "actual" !in flags }
         val fix = if (members.size == 1) {
             "delete $name${if (nested > 0) " and its members" else ""}, or wire it in from production code"
         } else {
@@ -157,11 +157,11 @@ internal object UnwiredCode : Rule {
             }
         }
 
-        for (member in members) {
-            val nestedKeys = cluster.folded[member.key].orEmpty()
+        for ((val key, val name) in members) {
+            val nestedKeys = cluster.folded[key].orEmpty()
             if (nestedKeys.isNotEmpty()) {
                 val names = listed(nestedKeys.map { "`${program.decls.getValue(it).name}`" }, MAX_LISTED)
-                evidence += "members of `${member.name}` that go with it: $names"
+                evidence += "members of `$name` that go with it: $names"
             }
         }
 
@@ -170,7 +170,7 @@ internal object UnwiredCode : Rule {
 
     private fun rootSummary(program: Program, roots: Roots): String {
         val byReason = TreeMap<String, MutableList<Decl>>()
-        for ((key, root) in roots.reasons) {
+        for ([key, root] in roots.reasons) {
             val decl = program.decls.getValue(key)
             if (decl.parent != null && decl.parent in roots.reasons) {
                 continue
@@ -183,7 +183,7 @@ internal object UnwiredCode : Rule {
             return "none (no main function, framework annotation or published API was found)"
         }
 
-        return byReason.entries.joinToString("; ") { (reason, decls) ->
+        return byReason.entries.joinToString("; ") { [reason, decls] ->
             val first = decls.minBy { it.pos }
             if (decls.size == 1) {
                 "$reason `${program.displayName(first)}` at ${first.pos}"
@@ -243,8 +243,8 @@ internal object UnwiredCode : Rule {
         roots: Roots,
         prodLiveWithSuppressions: Set<String>,
     ): List<Finding> {
-        val blankets = program.suppressions.values.filter { s ->
-            s.scope == "file" && s.reason == null && s.ids.any { it in DEAD_CODE_SUPPRESSIONS }
+        val blankets = program.suppressions.values.filter { (val ids, val scope, val reason) ->
+            scope == "file" && reason == null && ids.any { it in DEAD_CODE_SUPPRESSIONS }
         }
 
         if (blankets.isEmpty()) {
@@ -253,12 +253,12 @@ internal object UnwiredCode : Rule {
 
         val prodLiveWithout = Reachability(program, roots).live(includeTests = false, honorSuppressions = false)
         val findings = ArrayList<Finding>()
-        for (suppression in blankets) {
+        for ((id, pos, ids) in blankets) {
             val hidden = program.decls.values.filter { decl ->
                 val parent = decl.parent
                 val parentKeptBySuppression =
                     parent != null && parent !in prodLiveWithout && parent in prodLiveWithSuppressions
-                suppression.id in decl.suppressedBy && isCandidate(roots, decl) &&
+                id in decl.suppressedBy && isCandidate(roots, decl) &&
                     decl.key !in prodLiveWithout && !parentKeptBySuppression
             }
             val topHidden = hidden.filter { h -> hidden.none { it.key == h.parent } }
@@ -266,14 +266,14 @@ internal object UnwiredCode : Rule {
                 continue
             }
 
-            val ids = suppression.ids.filter { it in DEAD_CODE_SUPPRESSIONS }.joinToString(", ") { "\"$it\"" }
+            val matchedIds = ids.filter { it in DEAD_CODE_SUPPRESSIONS }.joinToString(", ") { "\"$it\"" }
             val shown = listed(topHidden.map { "`${program.displayName(it)}` at ${it.pos}" }, MAX_LISTED)
             findings += Finding(
                 rule = meta,
-                key = "suppression|${suppression.pos.file}",
-                message = "`@file:Suppress($ids)` hides " +
+                key = "suppression|${pos.file}",
+                message = "`@file:Suppress($matchedIds)` hides " +
                     "${plural(topHidden.size, "unreachable declaration")} and gives no reason",
-                pos = suppression.pos,
+                pos = pos,
                 evidence = listOf("hidden: $shown"),
                 fix = "delete the hidden declarations, or wire them in and remove the suppression",
                 legitIf = "the file is kept for callers kotachi cannot see; " +

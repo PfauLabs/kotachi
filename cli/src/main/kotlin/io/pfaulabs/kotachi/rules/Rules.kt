@@ -74,7 +74,7 @@ internal sealed interface Autofix {
 
 /** Total order for diagnostics: rule, key, file, line, column, message. */
 internal val FINDING_ORDER: Comparator<Finding> =
-    compareBy<Finding>({ it.rule.name }, { it.key }, { it.pos.file }, { it.pos.line }, { it.pos.col }, { it.message })
+    compareBy({ it.rule.name }, { it.key }, { it.pos.file }, { it.pos.line }, { it.pos.col }, { it.message })
 
 internal interface Rule {
     val meta: RuleMeta

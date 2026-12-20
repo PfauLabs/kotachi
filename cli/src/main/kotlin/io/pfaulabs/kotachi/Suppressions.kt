@@ -58,7 +58,7 @@ internal class InlineSuppressions(private val program: Program, private val enab
     }
 
     fun apply(findings: List<Finding>): Triaged {
-        val (valid, invalidNotes) = validateSilencers()
+        val [valid, invalidNotes] = validateSilencers()
         val used = TreeSet<UsedRule>()
         val active = ArrayList<Finding>()
         var suppressed = 0
@@ -119,17 +119,17 @@ internal class InlineSuppressions(private val program: Program, private val enab
         }
     }
 
-    private fun annotations(): List<Silencer> = program.suppressions.values.mapNotNull { suppression ->
-        val rules = suppression.ids.filter { it.startsWith(SUPPRESS_PREFIX) }.map { it.removePrefix(SUPPRESS_PREFIX) }
-        if (rules.isEmpty()) {
-            return@mapNotNull null
-        }
+    private fun annotations(): List<Silencer> =
+        program.suppressions.values.mapNotNull { (val pos, val ids, val reason, val covers) ->
+            val rules = ids.filter { it.startsWith(SUPPRESS_PREFIX) }.map { it.removePrefix(SUPPRESS_PREFIX) }
+            if (rules.isEmpty()) {
+                return@mapNotNull null
+            }
 
-        val covers = suppression.covers
-        Silencer(suppression.pos, rules, suppression.reason, annotation = true) { finding ->
-            finding.pos.file == covers.file && startsWithin(finding.pos, covers)
+            Silencer(pos, rules, reason, annotation = true) { finding ->
+                finding.pos.file == covers.file && startsWithin(finding.pos, covers)
+            }
         }
-    }
 
     /** Why a silencer is ignored, or null when it is valid. */
     private fun problem(silencer: Silencer): String? {

@@ -68,12 +68,12 @@ internal class Program(
     val javaIdentifiers: Set<String> = facts.externalRefs.otherLangIdentifiers.toCollection(TreeSet())
     val resourceNames: Set<String> = facts.externalRefs.resourceFqNames.toCollection(TreeSet())
     val graphqlTypeFields: Map<String, Set<String>> =
-        facts.externalRefs.graphqlTypeFields.mapValuesTo(TreeMap()) { (_, fields) -> fields.toCollection(TreeSet()) }
+        facts.externalRefs.graphqlTypeFields.mapValuesTo(TreeMap()) { [_, fields] -> fields.toCollection(TreeSet()) }
     val allGraphqlFields: Set<String> = graphqlTypeFields.values.flatten().toCollection(TreeSet())
     val bytecodeTypes: Set<String> = facts.externalRefs.bytecodeTypes.toCollection(TreeSet())
     val bytecodeImplementorsBySuperFq: Map<String, Set<String>> =
         facts.externalRefs.bytecodeImplementorsBySuperFq
-            .mapValuesTo(TreeMap()) { (_, impls) -> impls.toCollection(TreeSet()) }
+            .mapValuesTo(TreeMap()) { [_, impls] -> impls.toCollection(TreeSet()) }
     val scannedOtherBytecode: Boolean = facts.externalRefs.scannedOtherBytecode
 
     val bytecodeMethodsByOwner: Map<String, Set<String>>
@@ -146,14 +146,14 @@ internal class Program(
         fun reach(type: String?) {
             for (name in TYPE_NAME.findAll(type ?: return)) {
                 declsByFqName[name.value].orEmpty()
-                    .filter { it.kind == DeclKind.CLASS && found.add(it.key) }
+                    .filter { (key, kind) -> kind == DeclKind.CLASS && found.add(key) }
                     .forEach { pending += it.key }
             }
         }
 
-        decls.values.filter { "external" in it.flags }.forEach { function ->
-            function.params.forEach { reach(it.type) }
-            reach(function.returnType)
+        decls.values.filter { "external" in it.flags }.forEach { (val params, val returnType) ->
+            params.forEach { reach(it.type) }
+            reach(returnType)
         }
         while (pending.isNotEmpty()) {
             childDecls(pending.removeFirst())
@@ -186,10 +186,10 @@ internal class Program(
 
     /** Project-declared annotation classes that nothing reads and that carry no framework meta-annotation. */
     val inertProjectAnnotations: Set<String> by lazy {
-        decls.values.filter { decl ->
-            decl.kind == DeclKind.ANNOTATION_CLASS &&
-                decl.fqName !in runtimeProjectAnnotations &&
-                decl.annotationUses.none { matchesAnyModelAnnotation(it) }
+        decls.values.filter { (val kind, val fqName, val annotationUses) ->
+            kind == DeclKind.ANNOTATION_CLASS &&
+                fqName !in runtimeProjectAnnotations &&
+                annotationUses.none { matchesAnyModelAnnotation(it) }
         }.mapTo(TreeSet()) { it.fqName }
     }
 
@@ -312,9 +312,10 @@ internal fun Program.supertypeFqNames(decl: Decl): Set<String> = supertypeFqCach
     visited
 }
 
-internal fun Program.handedToCallAsType(decl: Decl): Boolean = incoming[decl.key].orEmpty().any {
-    it.kind == RefKind.CALLABLE_REF || (it.kind != RefKind.CALL && it.argOf != null)
-}
+internal fun Program.handedToCallAsType(decl: Decl): Boolean =
+    incoming[decl.key].orEmpty().any { (val kind, val argOf) ->
+        kind == RefKind.CALLABLE_REF || (kind != RefKind.CALL && argOf != null)
+    }
 
 internal fun fileFacadeName(decl: Decl): String {
     val pkg = decl.fqName.removeSuffix(decl.name).removeSuffix(".")

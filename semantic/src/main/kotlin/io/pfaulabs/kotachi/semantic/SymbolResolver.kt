@@ -54,7 +54,7 @@ internal class SymbolResolver(
             }
 
             val symbol = unwrapMemberOwner(original) ?: return null
-            val (projectKey, generated) = projectKeyOf(symbol)
+            val [projectKey, generated] = projectKeyOf(symbol)
             if (projectKey != null) {
                 return ResolvedTarget(projectKey, generated)
             }

@@ -16,7 +16,7 @@ internal fun Program.isBytecodeReferenced(decl: Decl): Boolean {
     return when (decl.kind) {
         DeclKind.FUN -> jvmOwnerFqNames(decl).any { owner ->
             val methods = bytecodeMethodsByOwner[owner] ?: return@any false
-            decl.name in methods || "${decl.name}\$default" in methods
+            decl.name in methods || $$"$${decl.name}$default" in methods
         }
 
         DeclKind.PROPERTY -> isBytecodePropertyAccessed(decl, includeSetter = true)

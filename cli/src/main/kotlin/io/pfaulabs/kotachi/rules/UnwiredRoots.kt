@@ -73,7 +73,7 @@ internal class Roots(val program: Program) {
      */
     val plainCtorProperties: Set<String>
 
-    private val mainClassesByUnit: Map<String, Set<String>> = program.units.mapValues { (_, unit) ->
+    private val mainClassesByUnit: Map<String, Set<String>> = program.units.mapValues { [_, unit] ->
         unit.mainClasses.mapTo(TreeSet()) { it.replace('$', '.') }
     }
 
@@ -239,7 +239,7 @@ private fun hasBindingOrLifecycle(program: Program, decl: Decl): Boolean = progr
 )
 
 private fun matchesRootMatcher(program: Program, decl: Decl, nameOnly: Set<String>, matcher: FqMatcher): Boolean {
-    if (matcher.isEmpty() || decl.annotationUses.isEmpty()) {
+    if (matcher.isEmpty || decl.annotationUses.isEmpty()) {
         return false
     }
 
@@ -252,7 +252,7 @@ private fun matchesRootMatcher(program: Program, decl: Decl, nameOnly: Set<Strin
             continue
         }
 
-        if (decl.key in nameOnly && !serializers.isEmpty() &&
+        if (decl.key in nameOnly && !serializers.isEmpty &&
             program.annotationMatches(annotation, serializers::matches)
         ) {
             continue
@@ -268,7 +268,7 @@ private fun matchesRootMatcher(program: Program, decl: Decl, nameOnly: Set<Strin
 
 private fun implementsEntrySupertype(program: Program, decl: Decl): Boolean {
     val entrySupers = program.models.roots().entrySupertypes()
-    if (entrySupers.isEmpty()) {
+    if (entrySupers.isEmpty) {
         return false
     }
 

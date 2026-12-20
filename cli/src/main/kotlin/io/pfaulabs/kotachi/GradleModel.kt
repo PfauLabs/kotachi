@@ -137,10 +137,10 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
                 "kotachiModel",
             )
         progress.say("loading the Gradle build model")
-        val result = runProcess(command, buildRoot)
-        if (result.exitCode != 0) {
-            val tail = result.stderr.lines().filter { it.isNotBlank() }.takeLast(40).joinToString("\n")
-            throw ToolError("Gradle could not load the build model (exit code ${result.exitCode}):\n$tail")
+        (val exitCode, val stderr) = runProcess(command, buildRoot)
+        if (exitCode != 0) {
+            val tail = stderr.lines().filter { it.isNotBlank() }.takeLast(40).joinToString("\n")
+            throw ToolError("Gradle could not load the build model (exit code $exitCode):\n$tail")
         }
 
         return read(modelDir, exclude)
@@ -171,14 +171,16 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
         val sorted = projects.sortedBy { it.projectPath }
         val included = validateProjects(sorted, exclude)
         val root = buildRoot.toRealPath()
-        val unitIds = included.flatMap { p -> p.units.map { unitId(p.projectPath, it.sourceSet) } }.toSortedSet()
+        val unitIds = included.flatMap { (val projectPath, val units) ->
+            units.map { unitId(projectPath, it.sourceSet) }
+        }.toSortedSet()
         val links = ProjectLinks(sorted, included.map { it.projectPath }.toSet())
         val units = included.flatMap { project ->
             project.units.sortedBy { it.sourceSet }.map { raw -> toUnitModel(root, project, raw, unitIds, links) }
         }
 
-        val javaOnly = included.flatMap { p ->
-            p.units.filter { it.javaOnly }.map { unitId(p.projectPath, it.sourceSet) }
+        val javaOnly = included.flatMap { (val projectPath, val projectUnits = units) ->
+            projectUnits.filter { it.javaOnly }.map { unitId(projectPath, it.sourceSet) }
         }.toSet()
         if (units.all { it.id in javaOnly }) {
             throw ToolError(
@@ -207,10 +209,10 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
     }
 
     private fun validateProjects(projects: List<RawProject>, exclude: List<String>): List<RawProject> {
-        for (project in projects) {
-            if (project.formatVersion != MODEL_FORMAT_VERSION || project.kotachiVersion != Version.current) {
+        for ((formatVersion, kotachiVersion, projectPath) in projects) {
+            if (formatVersion != MODEL_FORMAT_VERSION || kotachiVersion != Version.current) {
                 throw ToolError(
-                    "the build model for ${project.projectPath} comes from another kotachi version; rerun kotachi",
+                    "the build model for $projectPath comes from another kotachi version; rerun kotachi",
                 )
             }
         }
@@ -225,7 +227,9 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
         val included = projects.filter { p -> exclude.none { matchesModule(p.projectPath, it) } }
         val unsupported = included.filter { it.unsupported.isNotEmpty() }
         if (unsupported.isNotEmpty()) {
-            val list = unsupported.joinToString("\n") { "  ${it.projectPath}: ${it.unsupported.joinToString(", ")}" }
+            val list = unsupported.joinToString("\n") { (val projectPath, val targets = unsupported) ->
+                "  $projectPath: ${targets.joinToString(", ")}"
+            }
             val flags = unsupported.joinToString(" ") { "--exclude ${it.projectPath}" }
             throw ToolError(
                 "kotachi analyzes Kotlin/JVM and Android modules only, " +
@@ -247,7 +251,7 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
     ): UnitModel {
         val buildDir = Path.of(project.buildDir)
         val kotlinDirs = (raw.kotlinDirs + raw.extraKotlinDirs).map { Path.of(it) }
-        val (generated, handWritten) = kotlinDirs.partition { it.startsWith(buildDir) }
+        val [generated, handWritten] = kotlinDirs.partition { it.startsWith(buildDir) }
         val kotlinRoots = handWritten.map { rel(root, it) }.sorted()
         val kotlinRootSet = kotlinRoots.toSet()
         val generatedRoots = generated.map { rel(root, it) }.sorted()
@@ -319,10 +323,11 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
                     continue
                 }
 
-                val dependents =
-                    units.filter { other -> other.projectPath != unit.projectPath && unit.id in other.dependencies }
+                val dependents = units.filter { (val projectPath, val dependencies) ->
+                    projectPath != unit.projectPath && unit.id in dependencies
+                }
                 val usedByTestsOnly =
-                    dependents.isNotEmpty() && dependents.all { it.isTest || it.id in support }
+                    dependents.isNotEmpty() && dependents.all { (val id, val isTest) -> isTest || id in support }
                 val namedForTests = unit.sourceSet == "main" &&
                     TEST_SUPPORT_NAME.containsMatchIn(unit.projectPath.substringAfterLast(':'))
                 if (usedByTestsOnly || namedForTests) {
@@ -421,9 +426,15 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
  */
 private class ProjectLinks(projects: List<RawProject>, private val analyzed: Set<String>) {
     /** Project path -> its build directory with a trailing separator, in project path order. */
-    private val buildDirs = projects.associate { it.projectPath to it.buildDir + File.separator }
-    private val rJars = projects.mapNotNull { p -> p.rJar?.let { p.projectPath to it } }.toMap()
-    private val artifacts = projects.associate { it.projectPath to it.artifacts }
+    private val buildDirs = projects.associate { (val projectPath, val buildDir) ->
+        projectPath to buildDir + File.separator
+    }
+    private val rJars = projects.mapNotNull { (val projectPath, val rJar) ->
+        rJar?.let { projectPath to it }
+    }.toMap()
+    private val artifacts = projects.associate { (val projectPath, val published = artifacts) ->
+        projectPath to published
+    }
 
     /**
      * The compiler's classpath: platform and R classes on Android, the classes of the modules kotachi
@@ -438,13 +449,20 @@ private class ProjectLinks(projects: List<RawProject>, private val analyzed: Set
         }
         val direct = unit.directClasspath.filter { path -> buildDirs.values.none { path.startsWith(it) } }
         val modules = unit.projectVariants.filter { it.project !in analyzed }
-            .flatMap { artifacts[it.project]?.get(it.variant).orEmpty() }.distinct()
-        return unit.bootClasspath + unit.rJars.orEmpty() + dependencyRs + modules + unit.classpath + direct
+            .flatMap { (project, variant) -> artifacts[project]?.get(variant).orEmpty() }.distinct()
+        return buildList {
+            addAll(unit.bootClasspath)
+            addAll(unit.rJars.orEmpty())
+            addAll(dependencyRs)
+            addAll(modules)
+            addAll(unit.classpath)
+            addAll(direct)
+        }
     }
 
     /** Units of other projects whose classes a friend path names, as `-Xfriend-paths` grants their internals. */
     fun friends(projectPath: String, unit: RawUnit): List<String> = unit.friendPaths.mapNotNull { path ->
-        val owner = buildDirs.entries.firstOrNull { (p, dir) -> p != projectPath && path.startsWith(dir) }?.key
+        val owner = buildDirs.entries.firstOrNull { [p, dir] -> p != projectPath && path.startsWith(dir) }?.key
         owner?.let {
             val classes = FRIEND_CLASSES.find(path.replace('\\', '/'))
             GradleModelLoader.unitId(it, classes?.groupValues?.get(1) ?: "main")

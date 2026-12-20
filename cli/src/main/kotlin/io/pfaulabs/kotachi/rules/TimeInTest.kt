@@ -9,8 +9,8 @@ import java.util.TreeMap
 
 /**
  * Unit tests that depend on the real clock: they sleep for real and then assert, or they
- * assert on a wall-clock reading or a measured duration (driven by declarative [LibraryModels]).
- * Such tests are slow, and flaky on a loaded CI machine.
+ * assert on a wall-clock reading or a measured duration (driven by declarative
+ * [io.pfaulabs.deslop.jvm.model.LibraryModels]). Such tests are slow, and flaky on a loaded CI machine.
  */
 internal object TimeInTest : Rule {
     override val meta = RuleMeta(
@@ -122,9 +122,8 @@ internal object TimeInTest : Rule {
      * code under test (`connect(getNewConnection = { … })`, an object literal): there it
      * simulates slow work.
      */
-    private fun onTestPath(program: Program, call: Ref): Boolean = call.frames.none { frame ->
-        val callee = frame.callee
-        frame.kind == "object" ||
+    private fun onTestPath(program: Program, call: Ref): Boolean = call.frames.none { (kind, callee) ->
+        kind == "object" ||
             (callee != null && callee.startsWith(EXT_PREFIX) && simpleName(callee) in WORKER_CALL_NAMES) ||
             callee?.let { program.decls[it] }?.let { !program.isTest(it) } == true
     }
@@ -135,9 +134,8 @@ internal object TimeInTest : Rule {
             return true
         }
 
-        for (frame in call.frames) {
-            val calleeName = frame.callee?.let(::simpleName)
-            val dispatcher = frame.dispatcher
+        for ((val callee, val dispatcher) in call.frames) {
+            val calleeName = callee?.let(::simpleName)
             when {
                 calleeName == "runTest" -> return false
                 calleeName == "runBlocking" -> return true

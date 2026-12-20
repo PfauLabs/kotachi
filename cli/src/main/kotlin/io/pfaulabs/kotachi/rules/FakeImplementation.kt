@@ -125,8 +125,8 @@ internal object FakeImplementation : Rule {
         }
 
         // A default body of an interface member is a fallback for implementations, not one itself.
-        return program.ancestors(decl).none { owner ->
-            owner.kind == DeclKind.INTERFACE || STAND_IN_CLASS.containsMatchIn(owner.name)
+        return program.ancestors(decl).none { (val kind, val name) ->
+            kind == DeclKind.INTERFACE || STAND_IN_CLASS.containsMatchIn(name)
         }
     }
 

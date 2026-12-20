@@ -8,19 +8,22 @@ import io.pfaulabs.kotachi.semantic.DeclKind
 import java.util.TreeSet
 
 internal fun Program.hasReflectiveSerializer(unitId: String): Boolean = reflectiveUnitCache.getOrPut(unitId) {
-    val unit = units[unitId] ?: return@getOrPut false
-    models.hasReflectiveSerializer(unit.externalArtifacts, unit.libraries)
+    (val libraries, val externalArtifacts) = units[unitId] ?: return@getOrPut false
+    models.hasReflectiveSerializer(externalArtifacts, libraries)
 }
 
 internal fun Program.hasDiContainer(unitId: String): Boolean = diUnitCache.getOrPut(unitId) {
-    val unit = units[unitId] ?: return@getOrPut false
-    models.hasDiContainer(unit.externalArtifacts, unit.libraries)
+    (val libraries, val externalArtifacts) = units[unitId] ?: return@getOrPut false
+    models.hasDiContainer(externalArtifacts, libraries)
 }
 
 internal fun Program.hasRuntimeProjectAnnotation(decl: Decl): Boolean =
     runtimeProjectAnnotations.isNotEmpty() && decl.annotationUses.any { it.fqName in runtimeProjectAnnotations }
 
-/** True when [decl] carries a framework annotation from [LibraryModels] or a runtime-inspected project one. */
+/**
+ * True when [decl] carries a framework annotation from [io.pfaulabs.deslop.jvm.model.LibraryModels]
+ * or a runtime-inspected project one.
+ */
 internal fun Program.hasFrameworkAnnotation(decl: Decl): Boolean =
     hasRuntimeProjectAnnotation(decl) || decl.annotationUses.any { matchesAnyModelAnnotation(it) }
 
@@ -30,7 +33,7 @@ internal fun Program.hasFrameworkAnnotation(decl: Decl): Boolean =
  */
 internal fun Program.hasProxyTypeAnnotation(decl: Decl): Boolean {
     val proxyAnnos = models.reflection().proxyTypeAnnotations()
-    if (proxyAnnos.isEmpty()) {
+    if (proxyAnnos.isEmpty) {
         return false
     }
 
@@ -49,7 +52,7 @@ internal fun Program.hasProxyTypeAnnotation(decl: Decl): Boolean {
 
 internal fun Program.hasAnyAnnotation(decl: Decl, vararg matchers: FqMatcher): Boolean =
     decl.annotationUses.isNotEmpty() && matchers.any { matcher ->
-        !matcher.isEmpty() && decl.annotationUses.any { annotationMatches(it, matcher::matches) }
+        !matcher.isEmpty && decl.annotationUses.any { annotationMatches(it, matcher::matches) }
     }
 
 internal fun Program.hasAnyAnnotation(decl: Decl, vararg targetSets: Set<String>): Boolean =
@@ -61,8 +64,9 @@ internal inline fun Program.annotationMatches(annotation: AnnotationFact, matche
     matches(annotation.fqName) || metaAnnotationsOf(annotation).any(matches)
 
 /**
- * Unrecognized non-inert annotations on [decl] that are not already modeled by [LibraryModels]
- * (excluding inert packages, telemetry, validation, and `proxy_type_annotations`).
+ * Unrecognized non-inert annotations on [decl] that are not already modeled by
+ * [io.pfaulabs.deslop.jvm.model.LibraryModels] (excluding inert packages, telemetry, validation,
+ * and `proxy_type_annotations`).
  */
 internal fun Program.customAnnotations(decl: Decl): List<String> {
     if (decl.annotationUses.isEmpty()) {
@@ -136,6 +140,6 @@ internal fun Program.matchesAnyModelAnnotation(annotation: AnnotationFact): Bool
         bp.fieldDiAnnotations(),
         models.test().mockAnnotations(),
     )
-    return matchers.any { !it.isEmpty() && annotationMatches(annotation, it::matches) } ||
+    return matchers.any { !it.isEmpty && annotationMatches(annotation, it::matches) } ||
         targetSets.any { targets -> targets.isNotEmpty() && annotationMatches(annotation) { it in targets } }
 }

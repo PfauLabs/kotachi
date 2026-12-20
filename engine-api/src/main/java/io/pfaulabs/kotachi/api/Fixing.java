@@ -1,5 +1,6 @@
 package io.pfaulabs.kotachi.api;
 
+import java.io.Serial;
 import java.io.Serializable;
 
 /**
@@ -9,5 +10,6 @@ import java.io.Serializable;
  * @param allowDirty fix a work tree with uncommitted changes
  */
 public record Fixing(boolean dryRun, boolean allowDirty) implements Serializable {
+    @Serial
     private static final long serialVersionUID = 1L;
 }

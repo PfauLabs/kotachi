@@ -130,10 +130,10 @@ internal object SingleImplAbstraction : Rule {
     private fun implementations(program: Program, decl: Decl): List<Impl> {
         val impls = ArrayList<Impl>()
         val supertypeRefs = program.incoming[decl.key].orEmpty().filter { it.kind == RefKind.SUPERTYPE }
-        for ((from, refs) in supertypeRefs.groupBy { it.from.orEmpty() }.toSortedMap()) {
+        for ([from, refs] in supertypeRefs.groupBy { it.from.orEmpty() }.toSortedMap()) {
             val owner = program.decls[from]
             val named = owner != null && owner.supertypes.any { it.rawTypeFqName() == decl.key }
-            for ((index, ref) in refs.withIndex()) {
+            for ([index, ref] in refs.withIndex()) {
                 impls += Impl(owner.takeIf { named && index == 0 }, ref)
             }
         }

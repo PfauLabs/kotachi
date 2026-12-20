@@ -8,7 +8,7 @@ internal object KotlinScan {
     fun skipCommentOrString(text: String, i: Int, limit: Int = text.length): Int = when {
         text.startsWith("//", i) -> {
             val nl = text.indexOf('\n', i + 2)
-            if (nl < 0 || nl >= limit) limit else nl + 1
+            if (nl !in 0..<limit) limit else nl + 1
         }
 
         text.startsWith("/*", i) -> skipBlockComment(text, i, limit)

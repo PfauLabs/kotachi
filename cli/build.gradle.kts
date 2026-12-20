@@ -53,7 +53,7 @@ val launchers = tasks.register("launchers") {
         val names = names.get()
         val dir = out.get().asFile
         dir.mkdirs()
-        val unix = names.joinToString(":") { "\$KOTACHI_HOME_DIR/lib/$it" }
+        val unix = names.joinToString(":") { $$"$KOTACHI_HOME_DIR/lib/$$it" }
         dir.resolve("kotachi").writeText(templates.file("kotachi.sh").asFile.readText().replace("@CLASSPATH@", unix))
         dir.resolve("kotachi.bat").writeText(
             templates.file("kotachi.bat").asFile.readText().replace("\r\n", "\n").replace("\n", "\r\n"),

@@ -159,7 +159,7 @@ internal class ReferencePass(
                 },
             )
             // Overrides and supertypes need every key, so they are resolved in this pass.
-            for ((element, key) in walker.declsByFile[file].orEmpty()) {
+            for ([element, key] in walker.declsByFile[file].orEmpty()) {
                 relations(element, key)
             }
         }
@@ -245,7 +245,7 @@ internal class ReferencePass(
             return
         }
 
-        val (target, viaGenerated) = symbolResolver.targetOf(this, symbol) ?: return
+        val [target, viaGenerated] = symbolResolver.targetOf(this, symbol) ?: return
         val kind = forcedKind ?: kindOf(element, reference)
         val external = target.startsWith(EXT_PREFIX)
         if (external && kind != RefKind.CALL) {

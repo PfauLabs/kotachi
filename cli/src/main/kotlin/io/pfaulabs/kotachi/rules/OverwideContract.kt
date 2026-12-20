@@ -89,7 +89,7 @@ internal object OverwideContract : Rule {
 
     /** Nullable parameters, by index, and [RECEIVER_ARG] for a nullable extension receiver. */
     private fun slots(program: Program, decl: Decl): List<Int> {
-        val params = decl.params.withIndex().filter { (_, param) ->
+        val params = decl.params.withIndex().filter { [_, param] ->
             param.nullable && !param.isVararg && !isMutableProperty(program, decl, param.name)
         }
 
@@ -103,16 +103,11 @@ internal object OverwideContract : Rule {
     private fun neverPassedNull(calls: List<Ref>, slot: Int, overwide: Set<SlotKey>): Boolean {
         val passed = calls.map { call -> call.args.filter { it.param == slot } }
         // A call that leaves out the parameter uses its default, which may be null.
-        if (passed.any { it.isEmpty() }) {
-            return false
-        }
-
-        return calls.zip(passed).all { (call, args) ->
+        return passed.none { it.isEmpty() } && calls.zip(passed).all { [call, args] ->
             val from = call.from
-            args.none { arg ->
-                val forwards = arg.forwards
+            args.none { (val nullable, val nullLiteral, val forwards) ->
                 val forwardedOverwide = from != null && forwards != null && SlotKey(from, forwards) in overwide
-                arg.nullLiteral || (arg.nullable && !forwardedOverwide)
+                nullLiteral || (nullable && !forwardedOverwide)
             }
         }
     }
@@ -171,9 +166,13 @@ internal object OverwideContract : Rule {
     }
 
     private fun finding(program: Program, decl: Decl, slot: Int, calls: List<Ref>): Finding {
-        val param = if (slot == RECEIVER_ARG) checkNotNull(decl.receiver) else decl.params[slot]
+        (val paramName = name, val rawType = type, val pos, val typePos) = if (slot == RECEIVER_ARG) {
+            checkNotNull(decl.receiver)
+        } else {
+            decl.params[slot]
+        }
         val name = program.displayName(decl)
-        val type = param.type.replace(KOTLIN_PACKAGES, "")
+        val type = rawType.replace(KOTLIN_PACKAGES, "")
         val production = calls.count { !program.isTestRef(it) }
         val tests = calls.size - production
         val shown = listed(calls.sortedBy { it.pos }.map { it.pos.toString() }, MAX_SHOWN_CALLS)
@@ -183,10 +182,10 @@ internal object OverwideContract : Rule {
                 append(" and ${plural(tests, "test call")}")
             }
         }
-        val (subject, change) = if (slot == RECEIVER_ARG) {
+        val [subject, change] = if (slot == RECEIVER_ARG) {
             "the receiver" to "change the receiver `$type` to `${type.removeSuffix("?")}`"
         } else {
-            "`${param.name}`" to "change `${param.name}: $type` to `${param.name}: ${type.removeSuffix("?")}`"
+            "`$paramName`" to "change `$paramName: $type` to `$paramName: ${type.removeSuffix("?")}`"
         }
         val closed = if (decl.kind == DeclKind.CLASS) {
             "`$name` is final, not a data class, has one constructor, is not handed to a call as a type, " +
@@ -196,15 +195,15 @@ internal object OverwideContract : Rule {
         }
         return Finding(
             rule = meta,
-            key = "${decl.key}#${param.name}",
+            key = "${decl.key}#$paramName",
             message = "$subject of `$name` admits `null`, but no call passes it",
-            pos = param.pos,
+            pos = pos,
             evidence = listOf("$counted pass a value whose type rules out `null`: $shown", closed),
             fix = "$change and delete the null handling of ${if (slot == RECEIVER_ARG) "`this`" else subject} " +
                 "in `$name`",
             legitIf = "callers kotachi cannot see (Java, reflection, another build) pass null; " +
                 "then say so with `// kotachi-ignore[overwide-contract]: <who passes null>`",
-            autofix = Autofix.NonNull(decl.key, slot).takeIf { param.typePos != null },
+            autofix = Autofix.NonNull(decl.key, slot).takeIf { typePos != null },
         )
     }
 }

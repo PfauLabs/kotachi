@@ -232,7 +232,7 @@ internal class FileWalker(
         }
 
         val dirtyEntries = filesByUnit.filterKeys { it in dirtyUnits }
-        for ((_, files) in dirtyEntries) {
+        for ([_, files] in dirtyEntries) {
             declarationPass.clearUnitCaches()
             for (file in files) {
                 inSession(file) { declarationPass.declarations(this, file) }
@@ -244,7 +244,7 @@ internal class FileWalker(
         val callClassifier = SemanticCallClassifier(semanticModels)
         val referencePass = ReferencePass(this, symbolResolver, frameBuilder, directives, callClassifier)
         val stringNamesByUnit = TreeMap<String, TreeSet<String>>()
-        for ((unitId, files) in dirtyEntries) {
+        for ([unitId, files] in dirtyEntries) {
             callClassifier.clearUnitCache()
             val unitStringNames = TreeSet<String>()
             for (file in files) {
@@ -282,16 +282,16 @@ internal class FileWalker(
     }
 
     fun diagnose(onlyUnits: Set<String>? = null): Diagnosis {
-        val diagnostics = collectDiagnostics(onlyUnits)
-        val warnings = diagnostics.warningsByUnit.values.flatten().sortedWith(compareBy({ it.pos }, { it.factory }))
-        return Diagnosis(diagnostics.errors.sortedBy { it.pos }, warnings)
+        val (errors, warningsByUnit) = collectDiagnostics(onlyUnits)
+        val warnings = warningsByUnit.values.flatten().sortedWith(compareBy({ it.pos }, { it.factory }))
+        return Diagnosis(errors.sortedBy { it.pos }, warnings)
     }
 
     private fun collectDiagnostics(onlyUnits: Set<String>?): UnitDiagnostics {
         val errors = ArrayList<CompilerError>()
         val warningsByUnit = TreeMap<String, List<NullWarning>>()
         val neutralByUnit = TreeMap<String, Int>()
-        for ((unitId, files) in filesByUnit) {
+        for ([unitId, files] in filesByUnit) {
             if (onlyUnits != null && unitId !in onlyUnits) {
                 continue
             }

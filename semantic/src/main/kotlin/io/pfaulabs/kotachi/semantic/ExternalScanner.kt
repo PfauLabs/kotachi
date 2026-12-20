@@ -85,8 +85,8 @@ internal fun scanUnitExternalRefs(root: Path, unit: UnitModel, stringNames: Set<
     }
     val scanned = ExternalResourceScanner.scan(resourceDirs, siblingSourceDirs)
 
-    val identifiers = HashSet<String>(scanned.otherLangIdentifiers()) // determinism: lookup only
-    val resourceFqNames = TreeSet<String>(scanned.resourceFqNames())
+    val identifiers = HashSet(scanned.otherLangIdentifiers()) // determinism: lookup only
+    val resourceFqNames = TreeSet(scanned.resourceFqNames())
     resourceFqNames += scanned.serviceProviders()
     resourceFqNames += stringNames
     resourceFqNames += unit.referencedNames.map { it.replace('$', '.') }
@@ -104,12 +104,12 @@ internal fun scanUnitExternalRefs(root: Path, unit: UnitModel, stringNames: Set<
     return ExternalRefs(
         otherLangIdentifiers = identifiers.sorted(),
         resourceFqNames = resourceFqNames.toList(),
-        graphqlTypeFields = scanned.graphqlTypeFields().mapValuesTo(TreeMap()) { (_, fields) -> fields.toList() },
+        graphqlTypeFields = scanned.graphqlTypeFields().mapValuesTo(TreeMap()) { [_, fields] -> fields.toList() },
         bytecodeTypes = bytecode.types().toList(),
         bytecodeMethods = bytecode.methods().toList(),
         bytecodeFields = bytecode.fields().toList(),
         bytecodeImplementorsBySuperFq =
-        bytecode.implementorsBySuperFq().mapValuesTo(TreeMap()) { (_, impls) -> impls.toList() },
+        bytecode.implementorsBySuperFq().mapValuesTo(TreeMap()) { [_, impls] -> impls.toList() },
         scannedOtherBytecode = bytecode.scannedOtherBytecode(),
     )
 }
@@ -132,8 +132,14 @@ private fun scanSiblingSources(
     identifiers: MutableSet<String>,
     fqNames: MutableSet<String>,
 ) {
-    val extraDirs = if (scanIdentifiers) emptyList() else unit.otherSourceDirs
-    val dirs = (unit.kotlinRoots + unit.javaRoots + unit.generatedRoots + extraDirs).toSortedSet()
+    val dirs = buildList {
+        addAll(unit.kotlinRoots)
+        addAll(unit.javaRoots)
+        addAll(unit.generatedRoots)
+        if (!scanIdentifiers) {
+            addAll(unit.otherSourceDirs)
+        }
+    }.toSortedSet()
     val extensions = if (scanIdentifiers) setOf("java") else SIBLING_SOURCE_EXTS
     for (dir in dirs) {
         walkSorted(root.resolve(dir))
@@ -154,27 +160,25 @@ private fun scanSiblingSources(
 private fun scanSourceStringFqNames(text: String, out: MutableSet<String>) {
     var i = 0
     while (i < text.length) {
-        val c = text[i]
-        val next = text.getOrNull(i + 1)
-        i = when {
-            c == '/' && next == '/' -> text.indexOf('\n', i).let { if (it < 0) text.length else it + 1 }
-            c == '/' && next == '*' -> text.indexOf("*/", i + 2).let { if (it < 0) text.length else it + 2 }
-            c == '"' -> scanQuotedLiteral(text, i, out)
-            c == '\'' -> literalEnd(text, i)
+        i = when (text[i]) {
+            '/' -> scanComment(text, i, out = null)
+
+            '"' -> {
+                val end = literalEnd(text, i)
+                val content = if (text.startsWith(TRIPLE_QUOTE, i)) {
+                    text.substring(i + TRIPLE_QUOTE.length, end).removeSuffix(TRIPLE_QUOTE)
+                } else {
+                    text.substring(minOf(i + 1, end), end)
+                }
+                ExternalResourceScanner.scanTextForFqNames(content, out)
+                end
+            }
+
+            '\'' -> literalEnd(text, i)
+
             else -> i + 1
         }
     }
-}
-
-private fun scanQuotedLiteral(text: String, start: Int, out: MutableSet<String>): Int {
-    val end = literalEnd(text, start)
-    val content = if (text.startsWith(TRIPLE_QUOTE, start)) {
-        text.substring(start + TRIPLE_QUOTE.length, end).removeSuffix(TRIPLE_QUOTE)
-    } else {
-        text.substring(minOf(start + 1, end), end)
-    }
-    ExternalResourceScanner.scanTextForFqNames(content, out)
-    return end
 }
 
 private fun scanInactiveRoots(root: Path, unit: UnitModel, out: MutableSet<String>) {
@@ -202,16 +206,10 @@ internal fun withoutComments(text: String): String {
     var i = 0
     while (i < text.length) {
         val c = text[i]
-        val next = text.getOrNull(i + 1)
-        i = when {
-            c == '/' && next == '/' -> text.indexOf('\n', i).let { if (it < 0) text.length else it }
+        i = when (c) {
+            '/' -> scanComment(text, i, out)
 
-            c == '/' && next == '*' -> {
-                out.append(' ')
-                text.indexOf("*/", i + 2).let { if (it < 0) text.length else it + 2 }
-            }
-
-            c == '"' || c == '\'' -> {
+            '"', '\'' -> {
                 val end = literalEnd(text, i)
                 out.append(text, i, end)
                 end
@@ -225,6 +223,26 @@ internal fun withoutComments(text: String): String {
     }
 
     return out.toString()
+}
+
+private fun scanComment(text: String, start: Int, out: StringBuilder?): Int = when (text.getOrNull(start + 1)) {
+    '/' -> text.indexOf('\n', start).let { nl ->
+        when {
+            nl < 0 -> text.length
+            out == null -> nl + 1
+            else -> nl
+        }
+    }
+
+    '*' -> {
+        out?.append(' ')
+        text.indexOf("*/", start + 2).let { if (it < 0) text.length else it + 2 }
+    }
+
+    else -> {
+        out?.append('/')
+        start + 1
+    }
 }
 
 /** The index after the string (single- or triple-quoted) or character literal that opens at [start]. */

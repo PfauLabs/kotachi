@@ -182,7 +182,15 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
         val reference = (element as? KtNamedFunction)?.receiverTypeReference ?: return null
         val type = (symbol as? KaCallableSymbol)?.receiverParameter?.returnType ?: return null
         val pos = sourceIndex.pos(reference)
-        return Param("this", renderType(type), type.isMarkedNullable, false, false, pos, typePos = pos)
+        return Param(
+            name = "this",
+            type = renderType(type),
+            nullable = type.isMarkedNullable,
+            hasDefault = false,
+            isVararg = false,
+            pos = pos,
+            typePos = pos,
+        )
     }
 
     private fun KaSession.valueParamsOf(symbol: KaDeclarationSymbol): List<Param> =
@@ -263,7 +271,7 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
 
     private fun KaSession.flags(element: KtDeclaration, symbol: KaDeclarationSymbol): List<String> {
         val flags = TreeSet<String>()
-        for ((token, flag) in DECLARATION_MODIFIER_FLAGS) {
+        for ([token, flag] in DECLARATION_MODIFIER_FLAGS) {
             if (element.hasModifier(token)) {
                 flags += flag
             }

@@ -36,24 +36,26 @@ internal class UnitFingerprinter(
 
     fun compute(orderedUnits: List<UnitModel>): Map<String, String> {
         val sessionFp = sessionFingerprint()
-        val commonOrder = orderedUnits.filter { it.commonRoots.isNotEmpty() }.map { it.id to it.commonRoots }
+        val commonOrder = orderedUnits
+            .filter { it.commonRoots.isNotEmpty() }
+            .map { (val id, val commonRoots) -> id to commonRoots }
         val own = TreeMap<String, String>()
         for (unit in orderedUnits) {
             own[unit.id] = ownFingerprint(unit, sessionFp, commonOrder)
         }
 
         val transitive = TreeMap<String, String>()
-        for (unit in orderedUnits) {
+        for ((val id, val dependencies, val friends) in orderedUnits) {
             val hasher = Hasher()
-            hasher.field("own", own.getValue(unit.id))
-            for (dep in (unit.dependencies + unit.friends).toSortedSet()) {
+            hasher.field("own", own.getValue(id))
+            for (dep in (dependencies + friends).toSortedSet()) {
                 if (dep in own) {
                     hasher.field("dep", dep)
                     hasher.field("depFp", transitive[dep] ?: own.getValue(dep))
                 }
             }
 
-            transitive[unit.id] = hasher.hex()
+            transitive[id] = hasher.hex()
         }
 
         return transitive
@@ -106,13 +108,18 @@ internal class UnitFingerprinter(
         hasher.field("session", sessionFp)
         hashUnitMetadata(hasher, unit)
         if (unit.commonRoots.isNotEmpty()) {
-            for ((otherId, roots) in commonOrder) {
+            for ([otherId, roots] in commonOrder) {
                 hasher.field("commonOwner", otherId)
                 hasher.list("commonOwnerRoots", roots.map { it.joinToString("\u0000") })
             }
         }
 
-        val sourceDirs = unit.kotlinRoots + unit.javaRoots + unit.generatedRoots + unit.commonRoots.flatten()
+        val sourceDirs = buildList {
+            addAll(unit.kotlinRoots)
+            addAll(unit.javaRoots)
+            addAll(unit.generatedRoots)
+            unit.commonRoots.forEach(::addAll)
+        }
         hashMatchingFiles(hasher, "sources", sourceDirs) { it.extension == "kt" || it.extension == "java" }
         hashMatchingFiles(hasher, "inactive", unit.inactiveRoots) { it.extension == "kt" || it.extension == "java" }
         hashMatchingFiles(hasher, "otherSources", unit.otherSourceDirs) {
