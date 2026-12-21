@@ -9,6 +9,7 @@ deslop-jvm-core = "0.1.5"
 # detekt 2 analyzes with the Analysis API; its Kotlin must match ours (2.0.0-alpha.8 is built on 2.5.0).
 detekt = "2.0.0-alpha.8"
 plugin-publish = "2.2.1"
+maven-publish-plugin = "0.37.0"
 
 [libraries]
 aa-surface = { module = "org.jetbrains.kotlin:kotlin-analysis-api-surface", version.ref = "kotlin" }
@@ -36,6 +37,7 @@ detekt-test = { module = "dev.detekt:detekt-test", version.ref = "detekt" }
 # Gradle plugins the build-logic conventions compile against; the root build loads them.
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 detekt-gradle-plugin = { module = "dev.detekt:detekt-gradle-plugin", version.ref = "detekt" }
+maven-publish-gradle-plugin = { module = "com.vanniktech:gradle-maven-publish-plugin", version.ref = "maven-publish-plugin" }
 
 
 [plugins]
@@ -43,3 +45,4 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 plugin-publish = { id = "com.gradle.plugin-publish", version.ref = "plugin-publish" }
+maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "maven-publish-plugin" }

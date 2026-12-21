@@ -1,7 +1,20 @@
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.KotlinJvm
+import com.vanniktech.maven.publish.SourcesJar
+
 plugins {
     id("kotachi.kotlin-jvm")
     kotlin("plugin.serialization")
     application
+    id("kotachi.maven-publish")
+}
+
+mavenPublishing {
+    configure(KotlinJvm(javadocJar = JavadocJar.Empty(), sourcesJar = SourcesJar.Sources()))
+    pom {
+        name.set("kotachi-cli")
+        description.set("Deterministic whole-program Kotlin linter against AI slop.")
+    }
 }
 
 dependencies {
@@ -77,11 +90,6 @@ distributions {
             from(isolated.rootProject.projectDirectory.file("README.md"))
         }
     }
-}
-
-tasks.withType<AbstractArchiveTask>().configureEach {
-    isPreserveFileTimestamps = false
-    isReproducibleFileOrder = true
 }
 
 tasks.named<Tar>("distTar") {

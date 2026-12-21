@@ -180,6 +180,68 @@ class KotachiPluginTest {
         assertEquals(listOf("_root.json", "app.json", "core.json"), models)
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["", "8.14.9"])
+    fun `kotachiCheck resolves analyzer from Maven repository with configuration cache`(gradleVersion: String) {
+        copyFixture()
+        val script = build.resolve("build.gradle.kts")
+        script.writeText(script.readText().replace(SUBPROJECT_REPOSITORIES, ""))
+        val settings = build.resolve("settings.gradle.kts")
+        settings.writeText(settings.readText() + testMavenSettingsRepositories(failOnProjectRepos = true))
+        val runner = onGradle(
+            gradleVersion,
+            mavenRunner("kotachiCheck", "--only=unwired-code", "--configuration-cache"),
+            properties = "kotlin.internal.collectFUSMetrics=false\n",
+        )
+
+        val first = runner.buildAndFail()
+        val second = runner.buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, first.task(":kotachiCheck")?.outcome, first.output)
+        assertTrue("Configuration cache entry stored" in first.output, first.output)
+        assertTrue(expectedReport() in first.output, first.output)
+        assertTrue("Configuration cache entry reused" in second.output, second.output)
+        assertTrue(expectedReport() in second.output, second.output)
+    }
+
+    @Test
+    fun `kotachiCheck resolves analyzer from Maven repository with isolated projects`() {
+        copyFixture()
+        val script = build.resolve("build.gradle.kts")
+        script.writeText(script.readText().replace(SUBPROJECT_REPOSITORIES, ""))
+        val settings = build.resolve("settings.gradle.kts")
+        settings.writeText(settings.readText() + testMavenSettingsRepositories(failOnProjectRepos = true))
+        build.resolve("gradle.properties").writeText("kotlin.internal.collectFUSMetrics=false\n")
+        val runner = mavenRunner("kotachiCheck", "--only=unwired-code", "-Dorg.gradle.isolated-projects=true")
+
+        val first = runner.buildAndFail()
+        val second = runner.buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, first.task(":kotachiCheck")?.outcome, first.output)
+        assertTrue(expectedReport() in first.output, first.output)
+        assertTrue("Configuration cache entry reused" in second.output, second.output)
+    }
+
+    @Test
+    fun `kotachiCheck resolves analyzer from root build repositories when settings defines none`() {
+        copyFixture()
+        val repoUri = Path.of(System.getProperty("kotachi.testMavenRepo")).toUri()
+        val script = build.resolve("build.gradle.kts")
+        script.writeText(
+            """
+            repositories {
+                maven { url = uri("$repoUri") }
+                mavenCentral()
+            }
+            """.trimIndent() + "\n" + script.readText(),
+        )
+
+        val result = mavenRunner("kotachiCheck", "--only=unwired-code").buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, result.task(":kotachiCheck")?.outcome, result.output)
+        assertTrue(expectedReport() in result.output, result.output)
+    }
+
     @Test
     fun `kotachiFix refuses a build git does not track, and a dry run changes nothing`() {
         copyFixture()
@@ -207,6 +269,29 @@ class KotachiPluginTest {
         .withProjectDir(build.toFile())
         .withPluginClasspath()
         .withArguments(*args, "-Pkotachi.home=${System.getProperty("kotachi.home")}")
+
+    /** Runs without `-Pkotachi.home`, exercising real Maven resolution through `kotachiAnalyzer`. */
+    private fun mavenRunner(vararg args: String): GradleRunner = GradleRunner.create()
+        .withProjectDir(build.toFile())
+        .withPluginClasspath()
+        .withArguments(*args)
+
+    private fun testMavenSettingsRepositories(failOnProjectRepos: Boolean): String {
+        val repoUri = Path.of(System.getProperty("kotachi.testMavenRepo")).toUri()
+        val mode = if (failOnProjectRepos) {
+            "repositoriesMode.set(org.gradle.api.initialization.resolve.RepositoriesMode.FAIL_ON_PROJECT_REPOS)\n"
+        } else {
+            ""
+        }
+        return """
+            dependencyResolutionManagement {
+                $mode    repositories {
+                    maven { url = uri("$repoUri") }
+                    mavenCentral()
+                }
+            }
+        """.trimIndent() + "\n"
+    }
 
     /** [runner] on [gradleVersion] (empty: the Gradle that builds kotachi), with [properties] in the build. */
     private fun onGradle(gradleVersion: String, runner: GradleRunner, properties: String = ""): GradleRunner {

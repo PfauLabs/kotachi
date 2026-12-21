@@ -17,10 +17,13 @@ Agent instructions for `kotachi`. See `README.md` for the rule catalog.
 ## Repo invariants
 
 - **Module boundary:** only `semantic/` imports the Kotlin Analysis API. `cli/` reads `ProgramFacts`.
-- **Plugin and analyzer:** the Gradle plugin calls `GradleEngine` (`cli/`) in a worker process, through
-  the plain-Java types of `engine-api/`, which it compiles into its own jar; the install's jars get a class
-  loader that shares only that package (`KotachiWork`). Whatever crosses goes through `engine-api/`, and
-  `kotachiCheck` and `kotachiFix` must keep behaving as `kotachi check` and `kotachi fix` do.
+- **Plugin and analyzer:** the Gradle plugin resolves `io.pfaulabs.kotachi:kotachi-cli` (and its
+  transitive dependencies) through an isolated `kotachiAnalyzer` Gradle configuration from Maven Central
+  (or `-Pkotachi.home=<install>` locally) and calls `GradleEngine` (`cli/`) in a worker process through
+  the plain-Java types of `engine-api/`, which it compiles into its own jar; the analyzer's jars get a
+  class loader that shares only that package (`KotachiWork`). Whatever crosses goes through
+  `engine-api/`, and `kotachiCheck` and `kotachiFix` must keep behaving as `kotachi check` and
+  `kotachi fix` do.
 - **Fixes:** a rule marks a finding `kotachi fix` can take with an `Autofix` naming the facts to act on;
   `FixEdits.kt` turns it into text edits and `Fix.kt` keeps the edits that still compile under kotachi's
   frontend (`Extractor.diagnose`). `tests/fix/<case>/expected.txt` holds the summary and every changed file.

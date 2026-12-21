@@ -5,13 +5,23 @@ import org.gradle.api.GradleException
 import org.gradle.api.IsolatedAction
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.attributes.Bundling
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.LibraryElements
+import org.gradle.api.attributes.Usage
+import org.gradle.api.attributes.java.TargetJvmEnvironment
 import org.gradle.api.initialization.ProjectDescriptor
 import org.gradle.api.initialization.Settings
+import org.gradle.api.initialization.resolve.RepositoriesMode
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import org.gradle.api.artifacts.Configuration as GradleConfiguration
 
 /**
  * Applied in settings.gradle(.kts). Applies the init script the CLI uses, so every project gets
@@ -32,8 +42,6 @@ class KotachiPlugin : Plugin<Settings> {
             it.parameters.dir.set(File(gradle.gradleUserHomeDir, "kotachi/${PluginInfo.version}").absolutePath)
         }.get()
 
-        val cacheDir = File(gradle.gradleUserHomeDir, "kotachi/dists")
-        val offline = gradle.startParameter.isOffline
         val tomlExclude = settings.providers.of(TomlExcludeSource::class.java) {
             it.parameters.file.set(File(buildRoot, "kotachi.toml").absolutePath)
         }
@@ -47,16 +55,23 @@ class KotachiPlugin : Plugin<Settings> {
             }
             val hasTomlExclude = configuration == null && tomlExclude.get()
             val needArtifacts = configuration?.exclude?.isNotEmpty() == true || cliExclude || hasTomlExclude
+            val drm = evaluated.dependencyResolutionManagement
+            val hasSettingsRepos = drm.repositories.isNotEmpty()
+            val failOnProjectRepos = drm.repositoriesMode.orNull == RepositoriesMode.FAIL_ON_PROJECT_REPOS
+            val fallbackToMavenCentral = !hasSettingsRepos && !failOnProjectRepos
             extra.set("kotachi.modelDir", modelDir.absolutePath)
             extra.set("kotachi.version", PluginInfo.version)
             extra.set("kotachi.needArtifacts", needArtifacts.toString())
             gradle.apply { it.from(script) }
             gradle.lifecycle.beforeProject(
-                AddTasks(buildRoot, modelDir, cacheDir, offline, paths, configuration),
+                AddTasks(buildRoot, modelDir, fallbackToMavenCentral, paths, configuration),
             )
         }
     }
 }
+
+private const val ANALYZER_CONFIGURATION = "kotachiAnalyzer"
+private const val ANALYZER_COORDINATE = "io.pfaulabs.kotachi:kotachi-cli"
 
 private val EXCLUDE_KEY = Regex("""exclude\s*=""")
 private val EMPTY_ARRAY = Regex("""^\[\s*]$""")
@@ -120,22 +135,32 @@ private fun modelFileName(path: String): String =
 private class AddTasks(
     private val buildRoot: File,
     private val modelDir: File,
-    private val cacheDir: File,
-    private val offline: Boolean,
+    private val fallbackToMavenCentral: Boolean,
     private val projectPaths: List<String>,
     private val settings: Configuration?,
 ) : IsolatedAction<Project> {
     override fun execute(project: Project) {
         if (project.path == ":") {
+            val analyzer = createAnalyzerConfiguration(project)
+            if (fallbackToMavenCentral) {
+                // Multi-module builds often declare repositories only inside `subprojects { }`.
+                // Fall back to Maven Central on the root project only when neither settings nor root defines any.
+                project.afterEvaluate { root ->
+                    if (root.repositories.isEmpty()) {
+                        root.repositories.mavenCentral()
+                    }
+                }
+            }
+
             project.tasks.register("kotachiCheck", KotachiCheck::class.java) { task ->
                 task.group = "verification"
                 task.description = "Runs kotachi, the whole-program Kotlin linter, on this build."
-                configure(project, task)
+                configure(project, task, analyzer)
             }
             project.tasks.register("kotachiFix", KotachiFix::class.java) { task ->
                 task.group = "verification"
                 task.description = "Makes the mechanical changes kotachi's findings ask for, if they compile."
-                configure(project, task)
+                configure(project, task, analyzer)
             }
         }
 
@@ -146,13 +171,41 @@ private class AddTasks(
         }
     }
 
-    private fun configure(project: Project, task: KotachiTask) {
+    private fun createAnalyzerConfiguration(project: Project): GradleConfiguration {
+        val objects = project.objects
+        return project.configurations.create(ANALYZER_CONFIGURATION) { config ->
+            config.description = "Kotachi analyzer runtime classpath."
+            config.isCanBeConsumed = false
+            config.isCanBeResolved = true
+            config.attributes { attrs ->
+                attrs.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, Usage.JAVA_RUNTIME))
+                attrs.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, Category.LIBRARY))
+                attrs.attribute(
+                    LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
+                    objects.named(LibraryElements::class.java, LibraryElements.JAR),
+                )
+                attrs.attribute(
+                    TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                    objects.named(TargetJvmEnvironment::class.java, TargetJvmEnvironment.STANDARD_JVM),
+                )
+                attrs.attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling::class.java, Bundling.EXTERNAL))
+            }
+            config.defaultDependencies { deps ->
+                deps.add(project.dependencies.create("$ANALYZER_COORDINATE:${PluginInfo.version}"))
+            }
+        }
+    }
+
+    private fun configure(project: Project, task: KotachiTask, analyzer: GradleConfiguration) {
+        val distributionHome = project.providers.gradleProperty("kotachi.home")
         task.buildRoot.set(buildRoot)
         task.modelDir.set(modelDir)
         task.expectedModelFiles.set(projectPaths.map(::modelFileName))
-        task.distributionHome.set(project.providers.gradleProperty("kotachi.home"))
-        task.cacheDir.set(cacheDir)
-        task.offline.set(offline)
+        task.distributionHome.set(distributionHome)
+        if (!distributionHome.isPresent) {
+            task.analyzerClasspath.from(analyzer)
+        }
+
         task.kotachiOpts.set(project.providers.environmentVariable("KOTACHI_OPTS"))
         task.settings.set(settings)
         task.dependsOn(projectPaths.map { "${it.removeSuffix(":")}:kotachiModel" })
@@ -191,6 +244,14 @@ abstract class InitScriptSource : ValueSource<String, InitScriptSource.Parameter
     }
 }
 
+internal fun moveAtomicallyOrFallback(from: Path, to: Path) {
+    try {
+        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    } catch (ignored: AtomicMoveNotSupportedException) {
+        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
 /** Checks whether `kotachi.toml` sets a non-empty top-level `exclude`, without fingerprinting the whole file. */
 internal abstract class TomlExcludeSource : ValueSource<Boolean, TomlExcludeSource.Parameters> {
     interface Parameters : ValueSourceParameters {
@@ -207,7 +268,7 @@ internal abstract class TomlExcludeSource : ValueSource<Boolean, TomlExcludeSour
     }
 }
 
-/** The kotachi release this plugin runs, and the SHA-256 of its archive (empty in a development build). */
+/** The kotachi release this plugin runs. */
 internal object PluginInfo {
     private val properties = java.util.Properties().apply {
         val stream = PluginInfo::class.java.getResourceAsStream("kotachi-plugin.properties")
@@ -216,5 +277,4 @@ internal object PluginInfo {
     }
 
     val version: String = properties.getProperty("version")
-    val sha256: String = properties.getProperty("sha256", "")
 }

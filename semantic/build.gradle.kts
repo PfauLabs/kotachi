@@ -1,6 +1,19 @@
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.KotlinJvm
+import com.vanniktech.maven.publish.SourcesJar
+
 plugins {
     id("kotachi.kotlin-jvm")
     kotlin("plugin.serialization")
+    id("kotachi.maven-publish")
+}
+
+mavenPublishing {
+    configure(KotlinJvm(javadocJar = JavadocJar.Empty(), sourcesJar = SourcesJar.Sources()))
+    pom {
+        name.set("kotachi-semantic")
+        description.set("Kotlin K2 Analysis API fact extractor for kotachi.")
+    }
 }
 
 kotlin {

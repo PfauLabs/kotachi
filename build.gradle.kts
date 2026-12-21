@@ -5,4 +5,5 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.detekt) apply false
     alias(libs.plugins.plugin.publish) apply false
+    alias(libs.plugins.maven.publish) apply false
 }

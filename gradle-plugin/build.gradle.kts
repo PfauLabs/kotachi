@@ -41,21 +41,16 @@ gradlePlugin {
     }
 }
 
-// The plugin runs the kotachi release of its own version, checked against this SHA-256.
-// Release builds pass it; a development build has none and runs a local install (-Pkotachi.home).
-val distSha256: Provider<String> = providers.gradleProperty("kotachi.distSha256").orElse("")
-
+// The plugin resolves the kotachi analyzer of its own version from Maven Central (or -Pkotachi.home locally).
 val pluginInfo = tasks.register("pluginInfo") {
     val version = project.version.toString()
-    val sha = distSha256
     val out = layout.buildDirectory.dir("generated/plugin-info")
     inputs.property("version", version)
-    inputs.property("sha256", sha)
     outputs.dir(out)
     doLast {
         val file = out.get().file("io/pfaulabs/kotachi/gradle/kotachi-plugin.properties").asFile
         file.parentFile.mkdirs()
-        file.writeText("version=$version\nsha256=${sha.get()}\n")
+        file.writeText("version=$version\n")
     }
 }
 
@@ -107,15 +102,6 @@ tasks.pluginUnderTestMetadata {
     pluginClasspath.from(engineApiJar)
 }
 
-tasks.named("publishPlugins") {
-    val sha = distSha256
-    doFirst {
-        check(sha.get().isNotEmpty()) {
-            "publish with -Pkotachi.distSha256=<SHA-256 of the released kotachi tarball>"
-        }
-    }
-}
-
 tasks.validatePlugins {
     enableStricterValidation.set(true)
 }
@@ -137,10 +123,16 @@ dependencies {
     "kotachiInstallation"(projects.cli)
 }
 
-// Functional tests run the plugin on a fixture build with the kotachi this repository builds.
+// Functional tests run the plugin on a fixture build via both the local Maven repo and -Pkotachi.home.
 tasks.test {
+    dependsOn(
+        ":engine-api:publishMavenPublicationToTestRepoRepository",
+        ":semantic:publishMavenPublicationToTestRepoRepository",
+        ":cli:publishMavenPublicationToTestRepoRepository",
+    )
     val home = files(kotachiInstallationPath)
     val repoRoot = isolated.rootProject.projectDirectory
+    val testMavenRepo = repoRoot.dir("build/test-maven-repo")
     // Gradle 8 runs on Java 24 at most; fall back to a Java 21 toolchain only on newer JDKs.
     val gradle8Java: Provider<String> = if (JavaVersion.current() > JavaVersion.VERSION_24) {
         javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }
@@ -149,10 +141,12 @@ tasks.test {
         providers.systemProperty("java.home")
     }
     inputs.files(home)
+    inputs.dir(testMavenRepo)
     inputs.dir(repoRoot.dir("tests/fixtures/unwired-code/reported"))
     jvmArgumentProviders.add {
         listOf(
             "-Dkotachi.home=${home.singleFile.absolutePath}",
+            "-Dkotachi.testMavenRepo=${testMavenRepo.asFile.absolutePath}",
             "-Dkotachi.repoRoot=${repoRoot.asFile.absolutePath}",
             "-Dkotachi.gradle8JavaHome=${gradle8Java.get()}",
         )
