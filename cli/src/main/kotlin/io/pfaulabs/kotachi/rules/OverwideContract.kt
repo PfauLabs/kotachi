@@ -162,7 +162,8 @@ internal object OverwideContract : Rule {
         }
 
         // Java code may call it with null; kotachi does not resolve Java call sites.
-        return !program.isBytecodeReferenced(decl) && decl.name !in program.javaIdentifiers
+        val unseenFromJava = decl.isPrivate || decl.name !in program.javaIdentifiersFor(decl.unit)
+        return !program.isBytecodeReferenced(decl) && unseenFromJava
     }
 
     private fun finding(program: Program, decl: Decl, slot: Int, calls: List<Ref>): Finding {

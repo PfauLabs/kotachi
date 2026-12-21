@@ -19,6 +19,8 @@ import org.jetbrains.kotlin.psi.KtQualifiedExpression
 
 private val DISPATCHER = ClassId.topLevel(FqName("kotlinx.coroutines.CoroutineDispatcher"))
 private val CONTEXT = ClassId.topLevel(FqName("kotlin.coroutines.CoroutineContext"))
+private val COROUTINE_SCOPE = ClassId.topLevel(FqName("kotlinx.coroutines.CoroutineScope"))
+private const val COROUTINE_SCOPE_FACTORY = "${EXT_PREFIX}kotlinx.coroutines.CoroutineScope"
 private const val LIMITED_PARALLELISM = "${EXT_PREFIX}kotlinx.coroutines.CoroutineDispatcher.limitedParallelism"
 private const val MAX_HOPS = 4
 
@@ -77,5 +79,57 @@ internal class DispatcherResolver(private val symbolResolver: SymbolResolver) {
         } else {
             dispatcherOf(this, initializer, hops + 1)
         }
+    }
+
+    /**
+     * The dispatcher baked into a `CoroutineScope` receiver (`CoroutineScope(Dispatchers.IO + Job())`
+     * or `scope + Dispatchers.IO`), followed through immutable `val` initializers. Returns null for
+     * parameters, `var`s, `MainScope()`, and factory calls rather than [INJECTED_DISPATCHER].
+     */
+    fun scopeDispatcherOf(session: KaSession, receiver: KtExpression, hops: Int = 0): String? {
+        return with(session) {
+            if (hops > MAX_HOPS) {
+                return null
+            }
+
+            val bare = KtPsiUtil.safeDeparenthesize(receiver)
+            val type = bare.expressionType ?: return null
+            if (!type.isSubtypeOf(COROUTINE_SCOPE)) {
+                return null
+            }
+
+            if (bare is KtBinaryExpression && bare.operationToken == KtTokens.PLUS) {
+                return dispatcherOf(session, bare.right, hops + 1)
+                    ?: bare.left?.let { scopeDispatcherOf(session, it, hops + 1) }
+            }
+
+            when (val selector = (bare as? KtQualifiedExpression)?.selectorExpression ?: bare) {
+                is KtCallExpression -> scopeCallDispatcher(selector, hops)
+                is KtNameReferenceExpression -> scopeNameDispatcher(selector, hops)
+                else -> null
+            }
+        }
+    }
+
+    private fun KaSession.scopeCallDispatcher(call: KtCallExpression, hops: Int): String? {
+        val symbol = call.resolveToCall()?.successfulFunctionCallOrNull()?.symbol ?: return null
+        if (symbolResolver.targetOf(this, symbol)?.key != COROUTINE_SCOPE_FACTORY) {
+            return null
+        }
+
+        val contextArg = call.valueArguments.singleOrNull()?.getArgumentExpression() ?: return null
+        return dispatcherOf(this, contextArg, hops + 1)
+    }
+
+    private fun KaSession.scopeNameDispatcher(name: KtNameReferenceExpression, hops: Int): String? {
+        if (hops >= MAX_HOPS) {
+            return null
+        }
+
+        val symbol = name.mainReference.resolveToSymbols().filterIsInstance<KaVariableSymbol>().firstOrNull()
+            ?: return null
+        val property = (symbol.psi as? KtProperty)?.takeIf { !it.isVar && it.getter == null && !it.hasDelegate() }
+        val initializer = property?.initializer ?: return null
+        return scopeDispatcherOf(this, initializer, hops + 1)
     }
 }

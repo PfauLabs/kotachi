@@ -37,9 +37,16 @@ internal fun Program.isBytecodeReferenced(decl: Decl): Boolean {
 internal fun Program.isJavaPropertyReferenced(decl: Decl): Boolean {
     val bytecodeRead = scannedOtherBytecode && decl.kind == DeclKind.PROPERTY &&
         isBytecodePropertyAccessed(decl, includeSetter = false)
-    return bytecodeRead ||
-        jvmPropertyNames(decl.name, includeSetter = false).any { it in javaIdentifiers } ||
-        decl.name in javaIdentifiers
+    if (bytecodeRead) {
+        return true
+    }
+
+    if (decl.isPrivate) {
+        return false
+    }
+
+    val ids = javaIdentifiersFor(decl.unit)
+    return jvmPropertyNames(decl.name, includeSetter = false).any { it in ids } || decl.name in ids
 }
 
 private fun Program.isBytecodePropertyAccessed(decl: Decl, includeSetter: Boolean): Boolean =

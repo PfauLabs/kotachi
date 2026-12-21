@@ -26,7 +26,7 @@ internal object InertConfigField : Rule {
     /** Fields serializers and mappers skip on purpose. */
     private val SKIPPED_FIELD = Regex("""\.(Transient|JsonIgnore|Ignore)$""")
 
-    private val COMPUTED_FLAGS = setOf("custom-getter", "const", "open", "expect", "actual")
+    private val COMPUTED_FLAGS = setOf("custom-getter", "const", "open", "expect", "actual", "registers-itself")
 
     private sealed interface ConfigKind {
         val description: String
@@ -120,7 +120,8 @@ internal object InertConfigField : Rule {
             )
 
     private fun configKind(program: Program, owner: Decl): ConfigKind? {
-        if (owner.kind != DeclKind.CLASS || !program.isProduction(owner)) {
+        val isConfigOwner = owner.kind == DeclKind.CLASS || owner.kind == DeclKind.OBJECT
+        if (!isConfigOwner || !program.isProduction(owner)) {
             return null
         }
 

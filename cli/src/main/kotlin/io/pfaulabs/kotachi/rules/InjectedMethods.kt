@@ -59,6 +59,11 @@ internal object InjectedMethods : Rule {
             return false
         }
 
+        val javaVisible = !decl.isPrivate && decl.name in program.javaIdentifiersFor(decl.unit)
+        if (program.isOutsideApi(decl) || program.isBytecodeReferenced(decl) || javaVisible) {
+            return false
+        }
+
         if (decl.params.count { it.isFunctional } < 2 || !hasOwnBehavior(program, decl)) {
             return false
         }

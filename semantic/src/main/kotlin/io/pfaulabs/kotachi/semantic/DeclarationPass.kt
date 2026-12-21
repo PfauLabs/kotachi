@@ -357,9 +357,10 @@ private fun KaSession.classKind(element: KtClassOrObject): DeclKind =
     }
 
 /**
- * The property's initializer starts with a call to an inherited member on the implicit
- * `this`, as table and schema DSLs register columns and indexes: `val byName = index(...)`,
- * `val name = varchar("name", 50).nullable()`.
+ * The property's initializer or delegate expression starts with a call to an inherited member
+ * on the implicit `this`, as table, schema and Gradle DSLs register columns, indexes and tasks:
+ * `val byName = index(...)`, `val name = varchar("name", 50).nullable()`,
+ * `val ext by extending { ... }`.
  */
 private fun KaSession.registersItself(property: KtProperty): Boolean {
     val owner = property.getStrictParentOfType<KtClassOrObject>() ?: return false
@@ -367,7 +368,7 @@ private fun KaSession.registersItself(property: KtProperty): Boolean {
         return false
     }
 
-    var expression: KtExpression = property.initializer ?: return false
+    var expression: KtExpression = property.initializer ?: property.delegateExpression ?: return false
     while (expression is KtDotQualifiedExpression) {
         expression = expression.receiverExpression
     }

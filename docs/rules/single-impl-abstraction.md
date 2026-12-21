@@ -25,7 +25,7 @@ Delete the interface and use the implementation directly (rename it if the inter
 Guards are tested under [`tests/fixtures/single-impl-abstraction/variants/`](../../tests/fixtures/single-impl-abstraction/variants/) and [`across-modules/`](../../tests/fixtures/single-impl-abstraction/across-modules/):
 
 - Has a second implementation (including an object expression).
-- Tests implement or mock it (`mockk<T>()`, `mock(T::class.java)`, `spyk`, `Mockito.spy`, or `@MockK`/`@Mock`/`@MockBean`/`@SpyK` fields).
+- Tests implement or mock it (`mockk<T>()`, inferred `val x: T = mockk()`, `mock(T::class.java)`, `spyk`, `Mockito.spy`, or `@MockK`/`@Mock`/`@MockBean`/`@SpyK` fields).
 - Its sole implementation is an object expression, or is itself `open`, `abstract`, or an interface.
 - The implementation lives in another Gradle project (module boundary / dependency inversion).
 - `fun interface`, `sealed`, `expect`/`actual`/`external`, framework-annotated, referenced from Java or resources (service loaders), or public API of a published module.

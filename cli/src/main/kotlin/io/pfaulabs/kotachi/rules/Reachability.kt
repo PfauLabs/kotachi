@@ -84,8 +84,29 @@ internal class Reachability(private val program: Program, private val roots: Roo
             }
         }
 
+        enqueueMultiReleaseVariants(decl, mark)
+
         for (generatedSub in roots.generatedSubtypes[decl.key].orEmpty()) {
             mark(generatedSub)
+        }
+    }
+
+    private fun enqueueMultiReleaseVariants(decl: Decl, mark: (String) -> Unit) {
+        // Multi-release JAR variants (e.g. `main` and `java16` in the same Gradle project) share
+        // the same FQ name; if the base type is live, its versioned replacement is live too.
+        if (!decl.isType || program.isTest(decl)) {
+            return
+        }
+
+        val projectPath = program.units[decl.unit]?.projectPath ?: return
+        for (sibling in program.declsByFqName[decl.fqName].orEmpty()) {
+            if (sibling.unit == decl.unit || !sibling.isType || program.isTest(sibling)) {
+                continue
+            }
+
+            if (program.units[sibling.unit]?.projectPath == projectPath) {
+                mark(sibling.key)
+            }
         }
     }
 

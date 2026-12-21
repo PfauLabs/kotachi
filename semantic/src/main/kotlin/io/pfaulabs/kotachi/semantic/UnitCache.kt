@@ -162,7 +162,7 @@ internal fun mergeCachedUnits(
 }
 
 private fun mergeExternalRefs(items: List<ExternalRefs>): ExternalRefs {
-    val otherLangIdentifiers = TreeSet<String>()
+    val otherLangIdentifiersByUnit = TreeMap<String, TreeSet<String>>()
     val resourceFqNames = TreeSet<String>()
     val graphqlTypeFields = TreeMap<String, TreeSet<String>>()
     val bytecodeTypes = TreeSet<String>()
@@ -172,7 +172,12 @@ private fun mergeExternalRefs(items: List<ExternalRefs>): ExternalRefs {
     var scannedOtherBytecode = false
 
     fun mergeItem(ext: ExternalRefs) {
-        otherLangIdentifiers += ext.otherLangIdentifiers
+        ext.otherLangIdentifiersByUnit.forEach { [unitId, ids] ->
+            if (ids.isNotEmpty()) {
+                otherLangIdentifiersByUnit.getOrPut(unitId) { TreeSet() }.addAll(ids)
+            }
+        }
+
         resourceFqNames += ext.resourceFqNames
         ext.graphqlTypeFields.forEach { [type, fields] ->
             graphqlTypeFields.getOrPut(type) { TreeSet() }.addAll(fields)
@@ -191,7 +196,7 @@ private fun mergeExternalRefs(items: List<ExternalRefs>): ExternalRefs {
     items.forEach(::mergeItem)
 
     return ExternalRefs(
-        otherLangIdentifiers = otherLangIdentifiers.toList(),
+        otherLangIdentifiersByUnit = otherLangIdentifiersByUnit.mapValuesTo(TreeMap()) { [_, v] -> v.toList() },
         resourceFqNames = resourceFqNames.toList(),
         graphqlTypeFields = graphqlTypeFields.mapValuesTo(TreeMap()) { [_, v] -> v.toList() },
         bytecodeTypes = bytecodeTypes.toList(),
@@ -242,15 +247,16 @@ private fun unitFactsOf(model: ProjectModel): List<UnitFacts> = model.units.sort
 private fun toUnitFacts(unit: UnitModel): UnitFacts {
     val libraries = unit.classpath.map { path -> path.substringAfterLast('/').substringAfterLast('\\') }
     return UnitFacts(
-        unit.id,
-        unit.projectPath,
-        unit.sourceSet,
-        unit.isTest,
-        unit.isLibrary,
-        unit.mainClasses.sorted(),
-        libraries.sorted(),
-        unit.externalArtifacts.sorted(),
-        unit.dependencies.sorted(),
+        id = unit.id,
+        projectPath = unit.projectPath,
+        sourceSet = unit.sourceSet,
+        isTest = unit.isTest,
+        isLibrary = unit.isLibrary,
+        mainClasses = unit.mainClasses.sorted(),
+        libraries = libraries.sorted(),
+        externalArtifacts = unit.externalArtifacts.sorted(),
+        dependencies = unit.dependencies.sorted(),
+        friends = unit.friends.sorted(),
     )
 }
 

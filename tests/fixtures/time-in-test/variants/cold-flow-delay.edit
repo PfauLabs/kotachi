@@ -1,0 +1,15 @@
+A delay inside a cold flow builder runs when collected, not on the test path.
+
+--- src/test/kotlin/demo/CacheTest.kt
+    fun blockingDelay() = runBlocking {
+        delay(10)
+        assertEquals(1, 1)
+    }
++++
+    fun blockingDelay() = runBlocking {
+        kotlinx.coroutines.flow.flow {
+            delay(10)
+            emit(1)
+        }
+        assertEquals(1, 1)
+    }

@@ -31,6 +31,7 @@ Guards are tested under [`tests/fixtures/injected-methods/variants/`](../../test
 - Parameters whose production call sites pass distinct behaviors, lambdas combining multiple collaborators (e.g. `{ renderer.append(formatter.format(it)) }`), lambdas mutating external state alongside a collaborator, or calls through dynamically looked-up service locators.
 - Unbound references (`CoreLink::ready`), static/companion/top-level references (`System::currentTimeMillis`, `Instant::now`, `System::nanoTime`), safe calls on nullable receivers (`{ nullable?.ok() }`), and constructor references (`::Shipper`).
 - `data class`, `value class`, `enum class`, `abstract` or `sealed` classes, pure callback holder classes with no methods or `init` calls (e.g. Compose action bundles), classes with secondary constructors, and classes instantiated only from tests or DI/reflection (0 production call sites).
+- Public classes that are part of a published library API (or a module depended on by an excluded module), or non-private classes referenced from sibling JVM bytecode or Java sources.
 - Receivers whose own type is functional (`kotlin.Function*`, `java.util.function.*`).
 
 ## Suppression

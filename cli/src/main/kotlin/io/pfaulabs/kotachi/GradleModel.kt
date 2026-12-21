@@ -15,6 +15,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.SortedSet
+import java.util.TreeMap
 import java.util.TreeSet
 import kotlin.io.path.exists
 import kotlin.io.path.invariantSeparatorsPathString
@@ -174,9 +175,23 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
         val unitIds = included.flatMap { (val projectPath, val units) ->
             units.map { unitId(projectPath, it.sourceSet) }
         }.toSortedSet()
-        val links = ProjectLinks(sorted, included.map { it.projectPath }.toSet())
-        val units = included.flatMap { project ->
+        val analyzed = included.mapTo(TreeSet()) { it.projectPath }
+        val links = ProjectLinks(sorted, analyzed)
+        val baseUnits = included.flatMap { project ->
             project.units.sortedBy { it.sourceSet }.map { raw -> toUnitModel(root, project, raw, unitIds, links) }
+        }
+        val excludedFriendRoots = excludedFriendInactiveRoots(root, sorted, analyzed, unitIds, links)
+        val units = if (excludedFriendRoots.isEmpty()) {
+            baseUnits
+        } else {
+            baseUnits.map { unit ->
+                val extra = excludedFriendRoots[unit.id]
+                if (extra.isNullOrEmpty()) {
+                    unit
+                } else {
+                    unit.copy(inactiveRoots = (unit.inactiveRoots + extra).toSortedSet().toList())
+                }
+            }
         }
 
         val javaOnly = included.flatMap { (val projectPath, val projectUnits = units) ->
@@ -291,6 +306,42 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
             otherSourceDirs = relPaths(root, raw.otherSourceDirs),
             otherClassesDirs = relPaths(root, raw.otherClassesDirs),
         )
+    }
+
+    /** Hand-written source roots of excluded units that friend an analyzed unit, keyed by target unit id. */
+    private fun excludedFriendInactiveRoots(
+        root: Path,
+        projects: List<RawProject>,
+        analyzed: Set<String>,
+        unitIds: Set<String>,
+        links: ProjectLinks,
+    ): Map<String, List<String>> {
+        val byTarget = TreeMap<String, TreeSet<String>>()
+        for ((val projectPath, val buildDir, val units) in projects) {
+            if (projectPath in analyzed) {
+                continue
+            }
+
+            val buildRootDir = Path.of(buildDir)
+            for (raw in units) {
+                val targets = links.friends(projectPath, raw).filter { it in unitIds }
+                if (targets.isEmpty()) {
+                    continue
+                }
+
+                val sourceDirs = raw.kotlinDirs.filter { !isUnderBuildDir(it, buildRootDir) } + raw.javaDirs
+                if (sourceDirs.isEmpty()) {
+                    continue
+                }
+
+                val rels = relPaths(root, sourceDirs)
+                for (target in targets) {
+                    byTarget.getOrPut(target) { TreeSet() } += rels
+                }
+            }
+        }
+
+        return byTarget.mapValuesTo(TreeMap()) { [_, roots] -> roots.toList() }
     }
 
     /** [start] and every unit they depend on, transitively, among [units]. */
@@ -435,6 +486,9 @@ private class ProjectLinks(projects: List<RawProject>, private val analyzed: Set
     private val artifacts = projects.associate { (val projectPath, val published = artifacts) ->
         projectPath to published
     }
+    private val sourceSetsByProject: Map<String, Set<String>> = projects.associate { (val projectPath, val units) ->
+        projectPath to units.mapTo(TreeSet()) { it.sourceSet }
+    }
 
     /**
      * The compiler's classpath: platform and R classes on Android, the classes of the modules kotachi
@@ -463,14 +517,18 @@ private class ProjectLinks(projects: List<RawProject>, private val analyzed: Set
     /** Units of other projects whose classes a friend path names, as `-Xfriend-paths` grants their internals. */
     fun friends(projectPath: String, unit: RawUnit): List<String> = unit.friendPaths.mapNotNull { path ->
         val owner = buildDirs.entries.firstOrNull { [p, dir] -> p != projectPath && path.startsWith(dir) }?.key
-        owner?.let {
-            val classes = FRIEND_CLASSES.find(path.replace('\\', '/'))
-            GradleModelLoader.unitId(it, classes?.groupValues?.get(1) ?: "main")
-        }
+            ?: return@mapNotNull null
+        val candidate = FRIEND_CLASSES.find(path.replace('\\', '/').trimEnd('/'))?.groupValues?.get(1)
+        val known = sourceSetsByProject[owner].orEmpty()
+        val sourceSet = if (candidate != null && candidate in known) candidate else "main"
+        GradleModelLoader.unitId(owner, sourceSet)
     }
 }
 
-private val FRIEND_CLASSES = Regex("""classes/(?:kotlin|java)/([^/]+)""")
+private fun isUnderBuildDir(dir: String, buildDir: Path): Boolean =
+    Path.of(dir).toAbsolutePath().normalize().startsWith(buildDir.toAbsolutePath().normalize())
+
+private val FRIEND_CLASSES = Regex("""classes/(?:kotlin|java)/(?:[^/]+/)?([^/]+)$""")
 
 private fun installInitScript(cache: Path): Path {
     val bytes = GradleModelLoader::class.java.getResourceAsStream(INIT_SCRIPT_RESOURCE)?.use { it.readBytes() }

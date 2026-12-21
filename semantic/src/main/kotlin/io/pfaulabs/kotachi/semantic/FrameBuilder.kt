@@ -3,20 +3,28 @@ package io.pfaulabs.kotachi.semantic
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import org.jetbrains.kotlin.analysis.api.KaSession
+import org.jetbrains.kotlin.analysis.api.resolution.KaFunctionCall
+import org.jetbrains.kotlin.analysis.api.resolution.KaImplicitReceiverValue
 import org.jetbrains.kotlin.analysis.api.resolution.successfulFunctionCallOrNull
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaAnonymousFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaNamedFunctionSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaReceiverParameterSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaVariableSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaFunctionType
 import org.jetbrains.kotlin.idea.references.mainReference
 import org.jetbrains.kotlin.lexer.KtTokens
+import org.jetbrains.kotlin.psi.KtCallElement
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtDeclaration
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtFile
+import org.jetbrains.kotlin.psi.KtFunctionLiteral
 import org.jetbrains.kotlin.psi.KtLabeledExpression
 import org.jetbrains.kotlin.psi.KtLambdaArgument
 import org.jetbrains.kotlin.psi.KtLambdaExpression
@@ -79,7 +87,7 @@ internal class FrameBuilder(
         val calleeId = callee?.let { symbolResolver.targetOf(this, it)?.key }
         // An inline function runs the lambda in place, unless the parameter opts out; so do the array
         // constructors that take an initializer (`LongArray(n) { … }`).
-        val parameter = resolved?.valueArgumentMapping?.get(function)?.symbol
+        val parameter = lambdaParameter(resolved, function)
         val inlineCallee = (callee as? KaNamedFunctionSymbol)?.isInline == true ||
             (callee as? KaConstructorSymbol)?.containingClassId?.asFqNameString() in ARRAY_CLASSES
         val inline = inlineCallee && parameter != null && !parameter.isNoinline
@@ -87,23 +95,62 @@ internal class FrameBuilder(
             return Frame(kind = "lambda", callee = calleeId, suspend = suspend, inline = true, pos = framePos)
         }
 
+        val dispatcher = callDispatcher(call)
+        val inheritsContext = dispatcher == null && suspend && inheritsEnclosingContext(call, resolved, callee)
         return Frame(
             kind = "lambda",
             callee = calleeId,
             calleeArgs = calleeArguments(call),
-            dispatcher = callDispatcher(call),
+            dispatcher = dispatcher,
             suspend = suspend,
             inline = false,
-            chained = chainedCalls(call),
+            inheritsContext = inheritsContext,
+            paramIndex = parameterIndex(callee, parameter),
+            chained = (call as? KtCallExpression)?.let { chainedCalls(it) }.orEmpty(),
             pos = framePos,
         )
+    }
+
+    private fun KaSession.inheritsEnclosingContext(
+        call: KtCallElement,
+        resolved: KaFunctionCall<*>?,
+        callee: KaFunctionSymbol?,
+    ): Boolean {
+        if ((callee as? KaNamedFunctionSymbol)?.isSuspend == true) {
+            return true
+        }
+
+        if (resolved == null) {
+            return false
+        }
+
+        val enclosingLambda = enclosingLambdaReceiver(resolved, call) ?: return false
+        (val suspend, val inline) = frameCache.getOrPut(enclosingLambda) { lambdaFrame(enclosingLambda) }
+        return suspend && !inline
+    }
+
+    private fun enclosingLambdaReceiver(resolved: KaFunctionCall<*>, call: KtCallElement): KtExpression? {
+        for (receiver in listOfNotNull(resolved.extensionReceiver, resolved.dispatchReceiver)) {
+            val implicit = receiver as? KaImplicitReceiverValue ?: continue
+            val anon = when (val sym = implicit.symbol) {
+                is KaAnonymousFunctionSymbol -> sym
+                is KaReceiverParameterSymbol -> sym.owningCallableSymbol as? KaAnonymousFunctionSymbol
+                else -> null
+            } ?: continue
+            val expr = lambdaExpressionOf(anon)
+            if (expr != null && PsiTreeUtil.isAncestor(expr, call, true)) {
+                return expr
+            }
+        }
+
+        return null
     }
 
     /**
      * Every name in the call's non-lambda arguments (`launch(dispatcher)`,
      * `withContext(NonCancellable + Dispatchers.IO)`); a parameter or local has no id, so it is given by name.
      */
-    private fun KaSession.calleeArguments(call: KtCallExpression): List<String> = call.valueArguments.flatMap { arg ->
+    private fun KaSession.calleeArguments(call: KtCallElement): List<String> = call.valueArguments.flatMap { arg ->
         val expression = arg.getArgumentExpression()
         if (expression == null || expression is KtLambdaExpression) {
             return@flatMap emptyList()
@@ -117,13 +164,19 @@ internal class FrameBuilder(
         }
     }.distinct().sorted()
 
-    /** The dispatcher [call]'s callee or arguments select; the last one wins, as in a context sum. */
-    private fun KaSession.callDispatcher(call: KtCallExpression): String? {
+    /** The dispatcher [call]'s callee, arguments, or `CoroutineScope` receiver select; explicit arguments win. */
+    private fun KaSession.callDispatcher(call: KtCallElement): String? {
         val arguments =
             call.valueArguments.mapNotNull { it.getArgumentExpression() }.filter { it !is KtLambdaExpression }
-        return (listOfNotNull(call.calleeExpression) + arguments)
+        val explicit = (listOfNotNull(call.calleeExpression) + arguments)
             .mapNotNull { dispatchers.dispatcherOf(this, it) }
             .lastOrNull()
+        if (explicit != null) {
+            return explicit
+        }
+
+        val qualified = (call.parent as? KtQualifiedExpression)?.takeIf { it.selectorExpression == call }
+        return qualified?.let { dispatchers.scopeDispatcherOf(this, it.receiverExpression) }
     }
 
     /** Calls applied to [call]'s result, as in `flow { ... }.flowOn(Dispatchers.IO)`. */
@@ -166,15 +219,38 @@ internal class FrameBuilder(
     }
 }
 
-private fun enclosingLambdaCall(function: KtExpression): KtCallExpression? {
+internal fun enclosingLambdaCall(function: KtExpression): KtCallElement? {
     var argument: PsiElement? = outermostParenthesized(function).parent
     if (argument is KtLabeledExpression) {
         argument = argument.parent
     }
 
     return when (argument) {
-        is KtLambdaArgument -> argument.parent as? KtCallExpression
-        is KtValueArgument -> (argument.parent as? KtValueArgumentList)?.parent as? KtCallExpression
+        is KtLambdaArgument -> argument.parent as? KtCallElement
+        is KtValueArgument -> (argument.parent as? KtValueArgumentList)?.parent as? KtCallElement
         else -> null
     }
+}
+
+private fun lambdaParameter(resolved: KaFunctionCall<*>?, function: KtExpression): KaValueParameterSymbol? {
+    val mapping = resolved?.valueArgumentMapping ?: return null
+    mapping[function]?.symbol?.let { return it }
+    val wrapped = outermostParenthesized(function)
+    mapping[wrapped]?.symbol?.let { return it }
+    val labeled = wrapped.parent as? KtLabeledExpression ?: return null
+    return mapping[labeled]?.symbol
+}
+
+private fun parameterIndex(callee: KaFunctionSymbol?, parameter: KaValueParameterSymbol?): Int? {
+    if (callee == null || parameter == null) {
+        return null
+    }
+
+    return callee.valueParameters.indexOfFirst { it.name == parameter.name }.takeIf { it >= 0 }
+}
+
+private fun lambdaExpressionOf(anon: KaAnonymousFunctionSymbol): KtExpression? = when (val psi = anon.psi) {
+    is KtFunctionLiteral -> psi.parent as? KtLambdaExpression
+    is KtNamedFunction -> psi.takeIf { it.name == null }
+    else -> null
 }

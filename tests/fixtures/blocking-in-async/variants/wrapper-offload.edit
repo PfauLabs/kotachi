@@ -1,0 +1,14 @@
+A non-open project wrapper whose functional parameter only runs inside `withContext(Dispatchers.IO)` offloads its lambda.
+
+--- src/main/kotlin/demo/Service.kt
+    suspend fun poll(): Int {
+        Thread.sleep(100)
+        return 1
+    }
++++
+    private suspend fun <T> onIo(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    suspend fun poll(): Int {
+        onIo { Thread.sleep(100) }
+        return 1
+    }

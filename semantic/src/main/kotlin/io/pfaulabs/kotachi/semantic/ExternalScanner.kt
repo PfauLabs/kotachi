@@ -102,7 +102,7 @@ internal fun scanUnitExternalRefs(root: Path, unit: UnitModel, stringNames: Set<
     scanInactiveRoots(root, unit, identifiers)
 
     return ExternalRefs(
-        otherLangIdentifiers = identifiers.sorted(),
+        otherLangIdentifiersByUnit = if (identifiers.isEmpty()) emptyMap() else mapOf(unit.id to identifiers.sorted()),
         resourceFqNames = resourceFqNames.toList(),
         graphqlTypeFields = scanned.graphqlTypeFields().mapValuesTo(TreeMap()) { [_, fields] -> fields.toList() },
         bytecodeTypes = bytecode.types().toList(),

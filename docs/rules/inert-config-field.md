@@ -17,9 +17,9 @@ error[inert-config-field]: option `Serve.verbose` is parsed but never read
 ```
 
 Recognized config types:
-- Spring Boot `@ConfigurationProperties` classes.
+- Spring Boot `@ConfigurationProperties` classes and `object` singletons.
 - Clikt commands (`CliktCommand`, `CoreCliktCommand`, etc.) for properties delegated to `option(...)` / `argument(...)`.
-- Classes named `*Config`, `*Configuration`, `*Settings`, `*Options`, `*Properties`, `*Preferences`, or `*Prefs`.
+- Classes and `object` singletons named `*Config`, `*Configuration`, `*Settings`, `*Options`, `*Properties`, `*Preferences`, or `*Prefs`.
 - Kora config interfaces (`@ConfigSource`, `@ConfigValueExtractor`, `@ConfigMapper`, and nested config interfaces) for zero-arg functions and properties.
 
 Assignments and named arguments (`ServerConfig(timeoutSeconds = 10)`) are writes, not reads. Fields read only by tests are still reported (listing those test reads).
@@ -34,7 +34,7 @@ Guards are tested under [`tests/fixtures/inert-config-field/variants/`](../../te
 
 - Any non-generated production code reads the field.
 - Production never reaches the config class (reported by [`unwired-code`](unwired-code.md) instead).
-- Computed/delegated property, `override`, or serializer-skipped (`@Transient`, `@JsonIgnore`).
+- Computed, delegated, or self-registering DSL property (such as Exposed table columns), `override`, or serializer-skipped (`@Transient`, `@JsonIgnore`).
 - Field name or getter appears in Java sources, or the class is passed to an `external` (JNI) function.
 - Public API of a published module, or class is not recognized as configuration.
 
