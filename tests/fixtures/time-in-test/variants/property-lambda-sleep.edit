@@ -1,0 +1,8 @@
+A sleep inside a lambda assigned to a local/fixture property simulates a hook, not a test wait.
+
+--- src/test/kotlin/demo/CacheTest.kt
+        Thread.sleep(50)
+        assertNull(cache.get("a"))
++++
+        val hook: () -> Unit = { Thread.sleep(50) }
+        assertNull(cache.get(hook.toString()))

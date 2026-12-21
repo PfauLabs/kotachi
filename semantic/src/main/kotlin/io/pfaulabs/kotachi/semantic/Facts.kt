@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * Bumped on every change to the shape or meaning of [ProgramFacts]. Facts with another
  * version are never read: they come from another kotachi and are treated as absent.
  */
-const val FACTS_FORMAT_VERSION = 18
+const val FACTS_FORMAT_VERSION = 19
 
 /** Prefix on [Ref.to], [Decl.overrides], [Decl.supertypes], and [Frame.callee] for targets outside the project. */
 const val EXT_PREFIX = "ext|"
@@ -63,6 +63,8 @@ data class ProgramFacts(
 data class ExternalRefs(
     /** Identifiers in uncompiled sibling sources (Java, Groovy, Scala) and inactive Kotlin variants/targets. */
     val otherLangIdentifiers: List<String> = emptyList(),
+    /** Per-unit identifiers from uncompiled sibling sources and inactive Kotlin variants/targets, keyed by unit id. */
+    val otherLangIdentifiersByUnit: Map<String, List<String>> = emptyMap(),
     /** Fully-qualified names in resources, SPI/Spring registrations, `plugin.yml`, manifests, and string literals. */
     val resourceFqNames: List<String> = emptyList(),
     /** GraphQL SDL `typeName -> fieldNames` mappings from `*.graphql` / `*.graphqls` / `*.gql`. */
@@ -93,6 +95,8 @@ data class UnitFacts(
     val externalArtifacts: List<String> = emptyList(),
     /** Units this unit compiles against (direct project dependencies). */
     val dependencies: List<String> = emptyList(),
+    /** Units this unit can see `internal` declarations of (`-Xfriend-paths`, e.g. `:app/test -> :app/main`). */
+    val friends: List<String> = emptyList(),
 )
 
 @Serializable
@@ -201,6 +205,12 @@ data class Decl(
      * (`ext|com.github.ajalt.clikt.parameters.options.option` for `by option("--x").int()`).
      */
     val delegate: String? = null,
+    /**
+     * For non-open project functions with functional parameters: enclosing call [Frame] chains at every
+     * direct invocation of parameter `index` inside the function's body, populated only when the parameter
+     * does not escape (no non-call references).
+     */
+    val paramInvokeFrames: Map<Int, List<List<Frame>>> = emptyMap(),
 )
 
 /** One annotation application on a declaration or parameter, with its meta-annotations and string arguments. */
@@ -247,8 +257,9 @@ data class Ref(
     val pos: Pos,
     /**
      * `test`: from a test unit. `generated`: from generated code or to a plugin-generated member.
-     * Calls: `polling` (in the body of a `while`/`do-while` loop, of a `for` loop that `break`s,
-     * or of a `repeat` that `return`s), plus declarative model flags (`blocking`, `sleep`, `wall-clock`).
+     * Calls: `polling` (in the body of a `while`/`do-while` loop, of a `for` loop that `break`s or
+     * `return`s, or of a `repeat` that `return`s), plus declarative model flags (`blocking`, `sleep`,
+     * `wall-clock`).
      * `argument-name`: the name of a named argument, as `port` in `Config(port = 1)`; it passes a value in.
      * `value-used`: a `++`/`--` whose result is used, as in `"thread${count++}"`; it reads as well as writes.
      */
@@ -282,60 +293,13 @@ data class Ref(
      * non-empty only when at least two arguments at this call site are bound methods.
      */
     val boundMethodArgs: List<BoundMethodArg> = emptyList(),
+    /**
+     * For test [RefKind.CALL] references whose callee returns a type parameter (`mockk()`, `mock()`, `spyk()`):
+     * the inferred project class/interface key of the substituted return type, if any.
+     */
+    val inferredReturnType: String? = null,
 ) : Comparable<Ref> {
-    override fun compareTo(other: Ref): Int {
-        var cmp = pos.compareTo(other.pos)
-        if (cmp != 0) {
-            return cmp
-        }
-
-        cmp = to.compareTo(other.to)
-        if (cmp != 0) {
-            return cmp
-        }
-
-        cmp = kind.compareTo(other.kind)
-        if (cmp != 0) {
-            return cmp
-        }
-
-        cmp = compareValues(from, other.from)
-        if (cmp != 0) {
-            return cmp
-        }
-
-        cmp = compareList(flags, other.flags, String::compareTo)
-        if (cmp != 0) {
-            return cmp
-        }
-
-        cmp = compareList(args, other.args, ::compareArg)
-        if (cmp != 0) {
-            return cmp
-        }
-
-        cmp = compareList(frames, other.frames, ::compareFrame)
-        if (cmp != 0) {
-            return cmp
-        }
-
-        cmp = compareValues(argOf, other.argOf)
-        if (cmp != 0) {
-            return cmp
-        }
-
-        cmp = compareList(flowsInto, other.flowsInto, String::compareTo)
-        if (cmp != 0) {
-            return cmp
-        }
-
-        cmp = compareValues(statement, other.statement)
-        if (cmp != 0) {
-            return cmp
-        }
-
-        return compareList(boundMethodArgs, other.boundMethodArgs, ::compareBoundMethodArg)
-    }
+    override fun compareTo(other: Ref): Int = compareRef(this, other)
 }
 
 /** A constructor argument bound to an instance method of a collaborator (`link::send` or `{ link.send(it) }`). */
@@ -382,6 +346,14 @@ data class Frame(
     val suspend: Boolean = false,
     /** The callee is inline and runs the lambda in place, in the caller's context. */
     val inline: Boolean = false,
+    /**
+     * The lambda inherits its enclosing coroutine dispatcher without selecting a new one
+     * (e.g. `coroutineScope`, `withTimeout`, `withContext(NonCancellable)`, or an implicit-receiver
+     * `launch`/`async` inside an enclosing coroutine block).
+     */
+    val inheritsContext: Boolean = false,
+    /** Index of the callee's value parameter that received this lambda, when resolved. */
+    val paramIndex: Int? = null,
     /**
      * Calls applied to the callee's result, and `arg:`-prefixed targets of their arguments; for a dispatcher,
      * where it comes from, as in [dispatcher] (`flowOn(Dispatchers.IO)`).
@@ -460,43 +432,77 @@ private fun compareArg(a: Arg, b: Arg): Int {
     return compareValues(a.forwards, b.forwards)
 }
 
+private fun compareRef(a: Ref, b: Ref): Int {
+    val head = compareValuesBy(a, b, Ref::pos, Ref::to, Ref::kind, Ref::from)
+    if (head != 0) {
+        return head
+    }
+
+    val flagsCmp = compareList(a.flags, b.flags, String::compareTo)
+    if (flagsCmp != 0) {
+        return flagsCmp
+    }
+
+    val argsCmp = compareList(a.args, b.args, ::compareArg)
+    if (argsCmp != 0) {
+        return argsCmp
+    }
+
+    val framesCmp = compareList(a.frames, b.frames, ::compareFrame)
+    if (framesCmp != 0) {
+        return framesCmp
+    }
+
+    return compareRefTail(a, b)
+}
+
+private fun compareRefTail(a: Ref, b: Ref): Int {
+    val argOfCmp = compareValues(a.argOf, b.argOf)
+    if (argOfCmp != 0) {
+        return argOfCmp
+    }
+
+    val flowsCmp = compareList(a.flowsInto, b.flowsInto, String::compareTo)
+    if (flowsCmp != 0) {
+        return flowsCmp
+    }
+
+    val stmtCmp = compareValues(a.statement, b.statement)
+    if (stmtCmp != 0) {
+        return stmtCmp
+    }
+
+    val boundCmp = compareList(a.boundMethodArgs, b.boundMethodArgs, ::compareBoundMethodArg)
+    if (boundCmp != 0) {
+        return boundCmp
+    }
+
+    return compareValues(a.inferredReturnType, b.inferredReturnType)
+}
+
 private fun compareFrame(a: Frame, b: Frame): Int {
-    var cmp = a.kind.compareTo(b.kind)
-    if (cmp != 0) {
-        return cmp
+    val head = compareValuesBy(
+        a,
+        b,
+        Frame::kind,
+        Frame::callee,
+        Frame::dispatcher,
+        Frame::suspend,
+        Frame::inline,
+        Frame::inheritsContext,
+        Frame::paramIndex,
+        Frame::pos,
+    )
+    if (head != 0) {
+        return head
     }
 
-    cmp = compareValues(a.callee, b.callee)
-    if (cmp != 0) {
-        return cmp
+    val argsCmp = compareList(a.calleeArgs, b.calleeArgs, String::compareTo)
+    if (argsCmp != 0) {
+        return argsCmp
     }
 
-    cmp = compareList(a.calleeArgs, b.calleeArgs, String::compareTo)
-    if (cmp != 0) {
-        return cmp
-    }
-
-    cmp = compareValues(a.dispatcher, b.dispatcher)
-    if (cmp != 0) {
-        return cmp
-    }
-
-    cmp = a.suspend.compareTo(b.suspend)
-    if (cmp != 0) {
-        return cmp
-    }
-
-    cmp = a.inline.compareTo(b.inline)
-    if (cmp != 0) {
-        return cmp
-    }
-
-    cmp = compareList(a.chained, b.chained, String::compareTo)
-    if (cmp != 0) {
-        return cmp
-    }
-
-    return compareValues(a.pos, b.pos)
+    return compareList(a.chained, b.chained, String::compareTo)
 }
 
 private fun compareBoundMethodArg(a: BoundMethodArg, b: BoundMethodArg): Int {

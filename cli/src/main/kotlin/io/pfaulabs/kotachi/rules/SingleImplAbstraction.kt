@@ -34,6 +34,7 @@ internal object SingleImplAbstraction : Rule {
     override fun check(program: Program): List<Finding> {
         val live = program.productionLive
         val mockedTypes = mockFieldTypes(program)
+        val mockedByInference = inferredMockTypes(program)
         val findings = ArrayList<Finding>()
         for (decl in program.decls.values) {
             if (!isCandidate(program, decl)) {
@@ -45,7 +46,7 @@ internal object SingleImplAbstraction : Rule {
                 continue
             }
 
-            if (decl.fqName in mockedTypes || isMockCalled(program, decl)) {
+            if (decl.fqName in mockedTypes || decl.key in mockedByInference || isMockCalled(program, decl)) {
                 continue
             }
 
@@ -105,7 +106,7 @@ internal object SingleImplAbstraction : Rule {
             return false
         }
 
-        return decl.name !in program.javaIdentifiers &&
+        return decl.name !in program.javaIdentifiersFor(decl.unit) &&
             decl.fqName !in program.resourceNames &&
             decl.fqName !in program.bytecodeTypes
     }
@@ -147,6 +148,15 @@ internal object SingleImplAbstraction : Rule {
     private fun isMockCalled(program: Program, decl: Decl): Boolean = program.incoming[decl.key].orEmpty().any { ref ->
         val callee = ref.argOf?.let { simpleName(it) }
         program.isTestRef(ref) && callee != null && MOCK_CALL.containsMatchIn(callee)
+    }
+
+    /** Project types inferred as the return type of a test mocking call: `val repo: Repo = mockk()`. */
+    private fun inferredMockTypes(program: Program): Set<String> = program.facts.refs.mapNotNullTo(TreeSet()) { ref ->
+        val inferred = ref.inferredReturnType ?: return@mapNotNullTo null
+        val isMockCall = program.isTestRef(ref) &&
+            ref.kind == RefKind.CALL &&
+            MOCK_CALL.containsMatchIn(simpleName(ref.to))
+        inferred.takeIf { isMockCall }
     }
 
     /** Types of test fields a mocking library fills in: `@MockK lateinit var repo: Repo`. */

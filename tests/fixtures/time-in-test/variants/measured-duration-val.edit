@@ -1,0 +1,14 @@
+A measured duration bound to a local immutable val still flows into assertions.
+
+--- src/test/kotlin/demo/CacheTest.kt
+    fun logsTime() {
+        val now = System.currentTimeMillis()
+        println("started at $now")
+        assertEquals(3, 3)
+    }
++++
+    fun logsTime() {
+        val now = System.currentTimeMillis()
+        val elapsed = System.currentTimeMillis() - now
+        assertTrue(elapsed < 1_000)
+    }

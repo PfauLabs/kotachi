@@ -1,0 +1,12 @@
+A clock reading interpolated into a string template is not asserted on as a time value.
+
+--- src/test/kotlin/demo/CacheTest.kt
+    fun storedBeforeNow() {
+        val stored = Instant.parse("2026-01-01T00:00:00Z")
+        assertTrue(stored.isBefore(Instant.now()))
+    }
++++
+    fun storedBeforeNow() {
+        val stored = Instant.parse("2026-01-01T00:00:00Z")
+        assertTrue("$stored-${Instant.now()}".isNotEmpty())
+    }

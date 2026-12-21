@@ -5,20 +5,29 @@ import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import com.intellij.psi.util.PsiTreeUtil
 import io.pfaulabs.deslop.jvm.scan.ExternalResourceScanner
 import org.jetbrains.kotlin.analysis.api.KaSession
+import org.jetbrains.kotlin.analysis.api.resolution.KaFunctionCall
+import org.jetbrains.kotlin.analysis.api.resolution.KaSimpleCall
+import org.jetbrains.kotlin.analysis.api.resolution.successfulFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.successfulVariableAccessCall
+import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaPropertyAccessorSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaSyntheticJavaPropertySymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaVariableSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
 import org.jetbrains.kotlin.analysis.api.types.KaStarTypeProjection
 import org.jetbrains.kotlin.analysis.api.types.KaTypeArgumentWithVariance
+import org.jetbrains.kotlin.analysis.api.types.KaTypeParameterType
 import org.jetbrains.kotlin.analysis.api.types.KaTypeProjection
 import org.jetbrains.kotlin.idea.references.KtReference
 import org.jetbrains.kotlin.idea.references.KtSimpleNameReference
+import org.jetbrains.kotlin.idea.references.mainReference
 import org.jetbrains.kotlin.kdoc.psi.api.KDoc
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.psi.KtAnnotationEntry
 import org.jetbrains.kotlin.psi.KtArrayAccessExpression
 import org.jetbrains.kotlin.psi.KtBreakExpression
@@ -41,6 +50,8 @@ import org.jetbrains.kotlin.psi.KtForExpression
 import org.jetbrains.kotlin.psi.KtFunctionLiteral
 import org.jetbrains.kotlin.psi.KtImportDirective
 import org.jetbrains.kotlin.psi.KtLabeledExpression
+import org.jetbrains.kotlin.psi.KtLambdaArgument
+import org.jetbrains.kotlin.psi.KtLambdaExpression
 import org.jetbrains.kotlin.psi.KtLoopExpression
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
@@ -60,15 +71,17 @@ import org.jetbrains.kotlin.psi.KtTypeReference
 import org.jetbrains.kotlin.psi.KtUnaryExpression
 import org.jetbrains.kotlin.psi.KtUserType
 import org.jetbrains.kotlin.psi.KtValueArgument
+import org.jetbrains.kotlin.psi.KtValueArgumentList
 import org.jetbrains.kotlin.psi.KtValueArgumentName
 import org.jetbrains.kotlin.psi.KtWhileExpressionBase
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 import java.util.IdentityHashMap
+import java.util.TreeMap
 import java.util.TreeSet
 
 private class FileScope(val unit: UnitModel, val generatedFile: Boolean) {
     private val breaksOutCache = IdentityHashMap<KtForExpression, Boolean>() // determinism: lookup only
-    private val returnsOutCache = IdentityHashMap<KtFunctionLiteral, Boolean>() // determinism: lookup only
+    private val returnsOutCache = IdentityHashMap<PsiElement, Boolean>() // determinism: lookup only
 
     /** A `for` loop that can stop early: it waits for a condition, as a `while` loop does. */
     fun breaksOut(loop: KtForExpression): Boolean = breaksOutCache.getOrPut(loop) {
@@ -82,22 +95,63 @@ private class FileScope(val unit: UnitModel, val generatedFile: Boolean) {
         }
     }
 
-    /** A `repeat { }` body that can stop the loop by returning from its enclosing function. */
+    /** A `for` loop that can stop early by returning out of its enclosing function or outer lambda. */
+    fun returnsOut(loop: KtForExpression): Boolean = returnsOutCache.getOrPut(loop) {
+        hasOuterReturn(loop, loop.body)
+    }
+
+    /** A `repeat { }` body that can stop the loop by returning from its enclosing function or outer lambda. */
     fun returnsOut(body: KtFunctionLiteral): Boolean = returnsOutCache.getOrPut(body) {
         val call = body.getStrictParentOfType<KtCallExpression>() ?: return@getOrPut false
         if (call.calleeExpression?.text != "repeat") {
             return@getOrPut false
         }
 
-        val enclosingFun = body.getStrictParentOfType<KtNamedFunction>()
-        PsiTreeUtil.findChildrenOfType(body, KtReturnExpression::class.java).any { exit ->
-            if (exit.getStrictParentOfType<KtNamedFunction>() != enclosingFun) {
-                false
-            } else {
-                val label = exit.getLabelName()
-                label == null || (enclosingFun?.name != null && label == enclosingFun.name)
-            }
+        hasOuterReturn(body.parent, body)
+    }
+
+    private fun hasOuterReturn(container: PsiElement, body: PsiElement?): Boolean {
+        val enclosingFun = container.getStrictParentOfType<KtNamedFunction>()
+        return PsiTreeUtil.findChildrenOfType(body, KtReturnExpression::class.java).any { exit ->
+            returnsOutOf(container, enclosingFun, exit)
         }
+    }
+
+    private fun returnsOutOf(
+        container: PsiElement,
+        enclosingFun: KtNamedFunction?,
+        exit: KtReturnExpression,
+    ): Boolean {
+        if (exit.getStrictParentOfType<KtNamedFunction>() != enclosingFun) {
+            return false
+        }
+
+        val label = exit.getLabelName()
+        if (label == null || (enclosingFun?.name != null && label == enclosingFun.name)) {
+            return true
+        }
+
+        var p = exit.parent
+        while (p != null && !endsWalk(p)) {
+            if (p is KtLambdaExpression && lambdaLabel(p) == label) {
+                return !PsiTreeUtil.isAncestor(container, p, false)
+            }
+
+            p = p.parent
+        }
+
+        return false
+    }
+
+    private fun lambdaLabel(lambda: KtLambdaExpression): String? {
+        (lambda.parent as? KtLabeledExpression)?.getLabelName()?.let { return it }
+        val arg = outermostParenthesized(lambda).parent
+        val call = when (arg) {
+            is KtLambdaArgument -> arg.parent as? KtCallExpression
+            is KtValueArgument -> (arg.parent as? KtValueArgumentList)?.parent as? KtCallExpression
+            else -> null
+        }
+        return (call?.calleeExpression as? KtNameReferenceExpression)?.getReferencedName()
     }
 }
 
@@ -112,6 +166,7 @@ internal class ReferencePass(
     private val sourceIndex = walker.sourceIndex
     private val argumentFlow = ArgumentFlow(symbolResolver)
     private val callArguments = CallArguments(sourceIndex, walker.decls, walker.keyByPsi)
+    private val externalCalls = ExternalCallHelper(walker, symbolResolver, frameBuilder, callClassifier, argumentFlow)
 
     fun references(session: KaSession, file: KtFile, stringNames: MutableSet<String>) {
         with(session) {
@@ -180,9 +235,15 @@ internal class ReferencePass(
         val delegate = (element as? KtProperty)?.delegateExpression
             ?.let { delegateHead(it) }
             ?.let { symbolResolver.calleeKey(this, it) }
-        if (overrides.isNotEmpty() || supertypes.isNotEmpty() || delegate != null) {
-            walker.decls[key] =
-                decl.copy(overrides = overrides.toList(), supertypes = supertypes, delegate = delegate)
+        val paramInvokeFrames = ParamInvokeTracker.collect(this, element, decl, frameBuilder, sourceIndex)
+        val hasRelations = overrides.isNotEmpty() || supertypes.isNotEmpty() || delegate != null
+        if (hasRelations || paramInvokeFrames.isNotEmpty()) {
+            walker.decls[key] = decl.copy(
+                overrides = overrides.toList(),
+                supertypes = supertypes,
+                delegate = delegate,
+                paramInvokeFrames = paramInvokeFrames,
+            )
         }
     }
 
@@ -250,18 +311,25 @@ internal class ReferencePass(
         val kind = forcedKind ?: kindOf(element, reference)
         val external = target.startsWith(EXT_PREFIX)
         if (external && kind != RefKind.CALL) {
+            if (kind == RefKind.READ && symbol is KaSyntheticJavaPropertySymbol) {
+                val flags = referenceFlags(element, scope, viaGenerated, RefKind.CALL, call = null)
+                externalCalls.recordSyntheticJavaGetter(this, element, symbol, enclosingKey(element), flags)
+            }
+
             return
         }
 
         val from = if (kind == RefKind.IMPORT) null else enclosingKey(element)
         val call = callForCallee(element)
+        val resolvedCall = externalCalls.resolveFunctionCall(this, kind, element, call)
         val flags = referenceFlags(element, scope, viaGenerated, kind, call)
         var boundMethodArgs: List<BoundMethodArg> = emptyList()
         val args = when {
             kind != RefKind.CALL -> emptyList()
 
             external -> {
-                callClassifier.classifyExternalCall(this, symbol, hasValueArgs(call), flags)
+                val recvClassId = externalCalls.dispatchReceiverClassId(this, resolvedCall)
+                callClassifier.classifyExternalCall(this, symbol, hasValueArgs(call), flags, recvClassId)
                 emptyList()
             }
 
@@ -273,6 +341,7 @@ internal class ReferencePass(
         val frames = if (kind == RefKind.CALL) frameBuilder.frames(this, element) else emptyList()
         val (argOf, flowsInto) = argumentFlow.flowOf(this, element, kind, external, scope.unit.isTest)
         val statement = removableStatement(element, kind)
+        val inferredReturnType = externalCalls.inferredReturnType(this, scope.unit.isTest, call, resolvedCall)
         walker.refs += Ref(
             from,
             target,
@@ -285,6 +354,7 @@ internal class ReferencePass(
             flowsInto,
             statement,
             boundMethodArgs,
+            inferredReturnType,
         )
     }
 
@@ -483,7 +553,7 @@ private fun isPolling(call: KtCallExpression, scope: FileScope): Boolean {
     while (p != null && !endsWalk(p)) {
         val loopBody = when (p) {
             is KtWhileExpressionBase -> p.body
-            is KtForExpression -> p.body.takeIf { scope.breaksOut(p) }
+            is KtForExpression -> p.body.takeIf { scope.breaksOut(p) || scope.returnsOut(p) }
             else -> null
         }
         if (loopBody != null && PsiTreeUtil.isAncestor(loopBody, call, false)) {
@@ -498,4 +568,220 @@ private fun isPolling(call: KtCallExpression, scope: FileScope): Boolean {
     }
 
     return false
+}
+
+/** Resolves dispatch receivers, test inferred generic return types, and synthetic Java property getters. */
+private class ExternalCallHelper(
+    private val walker: FileWalker,
+    private val symbolResolver: SymbolResolver,
+    private val frameBuilder: FrameBuilder,
+    private val callClassifier: SemanticCallClassifier,
+    private val argumentFlow: ArgumentFlow,
+) {
+    fun resolveFunctionCall(
+        session: KaSession,
+        kind: RefKind,
+        element: KtElement,
+        call: KtCallExpression?,
+    ): KaFunctionCall<*>? {
+        if (kind != RefKind.CALL) {
+            return null
+        }
+
+        val targetCall = call ?: element as? KtCallExpression ?: return null
+        return with(session) { targetCall.resolveToCall()?.successfulFunctionCallOrNull() }
+    }
+
+    fun dispatchReceiverClassId(session: KaSession, call: KaSimpleCall<*, *>?): ClassId? = with(session) {
+        val type = call?.dispatchReceiver?.type?.fullyExpandedType?.lowerBoundIfFlexible() ?: return null
+        (type as? KaClassType)?.symbol?.classId
+    }
+
+    fun inferredReturnType(
+        session: KaSession,
+        isTest: Boolean,
+        call: KtCallExpression?,
+        resolved: KaFunctionCall<*>?,
+    ): String? {
+        if (!isTest || call == null || resolved == null) {
+            return null
+        }
+
+        return with(session) {
+            if (resolved.symbol.returnType.lowerBoundIfFlexible() !is KaTypeParameterType) {
+                return null
+            }
+
+            val substituted = resolved.signature.returnType.fullyExpandedType.lowerBoundIfFlexible() as? KaClassType
+                ?: return null
+            val key = symbolResolver.targetOf(this, substituted.symbol)?.key ?: return null
+            key.takeUnless { it.startsWith(EXT_PREFIX) }
+        }
+    }
+
+    fun recordSyntheticJavaGetter(
+        session: KaSession,
+        element: KtElement,
+        symbol: KaSyntheticJavaPropertySymbol,
+        from: String?,
+        flags: TreeSet<String>,
+    ) {
+        with(session) {
+            val getter = symbol.javaGetterSymbol
+            val getterTarget = symbolResolver.targetOf(this, getter)?.key ?: return
+            val varCall = element.resolveToCall()?.successfulVariableAccessCall()
+            val recvClassId = dispatchReceiverClassId(this, varCall)
+            callClassifier.classifyExternalCall(
+                this,
+                getter,
+                hasArgs = false,
+                flags = flags,
+                dispatchReceiverClassId = recvClassId,
+            )
+            if ("blocking" !in flags && "sleep" !in flags && "wall-clock" !in flags) {
+                return
+            }
+
+            val frames = frameBuilder.frames(this, element)
+            val (argOf, flowsInto) = argumentFlow.flowOf(this, element, RefKind.CALL, external = true, "test" in flags)
+            walker.refs += Ref(
+                from = from,
+                to = getterTarget,
+                kind = RefKind.CALL,
+                pos = walker.sourceIndex.pos(element),
+                flags = flags.toList(),
+                frames = frames,
+                argOf = argOf,
+                flowsInto = flowsInto,
+            )
+        }
+    }
+}
+
+/** Collects enclosing [Frame] chains for non-escaping functional parameters of non-open project functions. */
+private object ParamInvokeTracker {
+    fun collect(
+        session: KaSession,
+        element: KtDeclaration,
+        decl: Decl,
+        frameBuilder: FrameBuilder,
+        sourceIndex: SourceIndex,
+    ): Map<Int, List<List<Frame>>> {
+        if (element !is KtNamedFunction || !isEligible(decl)) {
+            return emptyMap()
+        }
+
+        val body = element.bodyExpression ?: return emptyMap()
+        val paramIndexByPsi = functionalParamIndices(element, decl)
+        if (paramIndexByPsi.isEmpty()) {
+            return emptyMap()
+        }
+
+        val visitor = ParamInvokeVisitor(session, paramIndexByPsi, frameBuilder, sourceIndex)
+        body.accept(visitor)
+        val result = TreeMap<Int, List<List<Frame>>>()
+        for ([index, calls] in visitor.invocations) {
+            if (index !in visitor.escaped && calls.isNotEmpty()) {
+                result[index] = calls.sortedBy { it.first }.map { it.second }
+            }
+        }
+
+        return result
+    }
+
+    private fun isEligible(decl: Decl): Boolean = decl.kind == DeclKind.FUN &&
+        decl.modality != "abstract" &&
+        "abstract" !in decl.flags &&
+        "open" !in decl.flags &&
+        decl.params.any { it.isFunctional }
+
+    private fun functionalParamIndices(function: KtNamedFunction, decl: Decl): Map<PsiElement, Int> {
+        val byPsi = IdentityHashMap<PsiElement, Int>() // determinism: lookup only
+        val psiParams = function.valueParameters
+        for (index in decl.params.indices) {
+            if (decl.params[index].isFunctional && index < psiParams.size) {
+                byPsi[psiParams[index]] = index
+            }
+        }
+
+        return byPsi
+    }
+
+    fun resolvedParamIndex(
+        session: KaSession,
+        name: KtNameReferenceExpression,
+        paramIndexByPsi: Map<PsiElement, Int>,
+    ): Int? = with(session) {
+        val symbols = try {
+            name.mainReference.resolveToSymbols()
+        } catch (_: IllegalStateException) {
+            return null
+        }
+        for (symbol in symbols) {
+            if (symbol is KaValueParameterSymbol) {
+                val index = symbol.psi?.let { paramIndexByPsi[it] }
+                if (index != null) {
+                    return index
+                }
+            }
+        }
+
+        null
+    }
+
+    fun directInvokeCall(session: KaSession, name: KtNameReferenceExpression): KtCallExpression? = with(session) {
+        val bare = outermostParenthesized(name)
+        val parent = bare.parent
+        if (parent is KtCallExpression && parent.calleeExpression == bare) {
+            return parent
+        }
+
+        if (parent is KtQualifiedExpression && parent.receiverExpression == bare) {
+            val selector = parent.selectorExpression as? KtCallExpression ?: return null
+            val calleeName = (selector.calleeExpression as? KtNameReferenceExpression)?.getReferencedName()
+            if (calleeName == "invoke" && selector.resolveToCall()?.successfulFunctionCallOrNull() != null) {
+                return selector
+            }
+        }
+
+        null
+    }
+}
+
+private class ParamInvokeVisitor(
+    private val session: KaSession,
+    private val paramIndexByPsi: Map<PsiElement, Int>,
+    private val frameBuilder: FrameBuilder,
+    private val sourceIndex: SourceIndex,
+) : PsiRecursiveElementWalkingVisitor() {
+    val invocations = TreeMap<Int, ArrayList<Pair<Pos, List<Frame>>>>()
+    val escaped = TreeSet<Int>()
+
+    override fun visitElement(node: PsiElement) {
+        if (node is KDoc) {
+            return
+        }
+
+        if (node is KtNameReferenceExpression) {
+            recordName(node)
+        }
+
+        super.visitElement(node)
+    }
+
+    private fun recordName(node: KtNameReferenceExpression) {
+        val paramIndex = ParamInvokeTracker.resolvedParamIndex(session, node, paramIndexByPsi) ?: return
+        if (paramIndex in escaped) {
+            return
+        }
+
+        val callExpr = ParamInvokeTracker.directInvokeCall(session, node)
+        if (callExpr == null) {
+            escaped += paramIndex
+            return
+        }
+
+        invocations.getOrPut(paramIndex) { ArrayList() } +=
+            sourceIndex.pos(callExpr) to frameBuilder.frames(session, callExpr)
+    }
 }

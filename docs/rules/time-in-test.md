@@ -16,7 +16,7 @@ warning[time-in-test]: test code `CacheTest.blockingDelay` sleeps for real (`del
    = legit if: the test measures real timing on purpose; then move it to an integration-test source set or add `// kotachi-ignore[time-in-test]: <why>`
 ```
 
-Recognizes assertions from `kotlin.test`, JUnit, AssertJ, Hamcrest, Truth, Kotest, Strikt, and MockK (`assert*`, `should*`, `expect*`, `verify`, `fail`), including nested and fluent assertion chains. Kept in `experimental` because tests waiting for external clocks (e.g. DB `CURRENT_TIMESTAMP` or filesystem mtimes) are indistinguishable statically.
+Recognizes assertions from `kotlin.test`, JUnit, AssertJ, Hamcrest, Truth, Kotest, Strikt, and MockK (`assert*`, `should*`, `expect*`, `verify`, `fail`), including nested calls, fluent assertion chains, and local immutable `val`s holding measured durations (`val elapsed = System.nanoTime() - started; assertTrue(elapsed < 1_000)`). Kept in `experimental` because tests waiting for external clocks (e.g. DB `CURRENT_TIMESTAMP` or filesystem mtimes) are indistinguishable statically.
 
 ## Fix
 
@@ -27,10 +27,10 @@ Use `runTest` with `delay`, `TestTimeSource`, or an injected `Clock`; synchroniz
 Guards are tested under [`tests/fixtures/time-in-test/variants/`](../../tests/fixtures/time-in-test/variants/):
 
 - `delay` inside `runTest` virtual time (unless dispatched to `Dispatchers.IO`/`Default`); suspend helpers inherit their caller's clock.
-- Clock reads passed an explicit clock (`Instant.now(clock)`), or reads outside assertions (e.g. logging).
-- Sleeps pacing a polling loop (`while`/`do-while`, `for` with `break`, `repeat` with `return`, including inside lambdas).
-- Sleeps inside concurrent workers (`launch`, `async`, `thread`, `Thread`, executors) or inside callbacks/fakes handed to the code under test.
-- Tests without assertions, or slow-suite source sets/paths (`integration`, `functional`, `e2e`, `acceptance`, `system`, `perf`, `benchmark`, `load`, `stress`, `soak`, `smoke`).
+- Clock reads passed an explicit clock (`Instant.now(clock)`), interpolated into strings, passed into project domain calls (even when an assertion is chained on the result), saved in bare non-duration `val`s (`val now = Instant.now()`), or read outside assertions (e.g. logging).
+- Sleeps pacing a polling loop (`while`/`do-while`, `for` with `break` or `return`, `repeat` with `return`, including inside lambdas).
+- Sleeps inside concurrent workers (`launch`, `async`, `thread`, `Thread`, executors), cold flow builders (`flow`, `channelFlow`, `callbackFlow`), lambdas assigned to fixture/stub properties, or callbacks/fakes handed to the code under test (local functions inside tests are still checked).
+- Tests without assertions, or slow-suite source sets/Gradle project paths (`integration`, `functional`, `e2e`, `acceptance`, `system`, `perf`, `benchmark`, `benchmarks`, `load`, `stress`, `soak`, `smoke`, `jmh`) and slow-suite test file basenames (those tokens excluding `load`/`system`, `*IT`, or `LoadTest`/`LoadTests`/`SystemTest`/`SystemTests`; package subdirectories and substrings like `Reload`/`Download` are not exempted).
 
 ## Suppression
 

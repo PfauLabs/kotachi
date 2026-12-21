@@ -118,40 +118,85 @@ internal object BlockingInAsync : Rule {
         private val schedulerMethods = sem.blockingSchedulerMethods()
         private val blockingSchedulers = sem.blockingSchedulerTokens()
 
-        fun context(ref: Ref): Context {
-            for (frame in ref.frames) {
-                val callee = frame.callee
-                when {
-                    // A local function runs where the code around it calls it.
-                    frame.kind == "local-fun" -> continue
+        fun context(ref: Ref): Context = evaluateFrames(ref.frames, emptySet())
 
-                    frame.kind != "lambda" -> return Context.Elsewhere
-
-                    frame.inline -> continue
-
-                    isBlockingBridge(callee) -> return Context.Elsewhere
-
-                    isBlockingScheduler(frame.dispatcher) -> return Context.Offloaded
-
-                    offloadedByChain(frame) -> return Context.Offloaded
-
-                    // A suspend lambda handed to no call (a default value, a property) runs where its caller runs it.
-                    frame.suspend && callee != null -> return Context.Coroutine(callee, frame.pos)
-
-                    else -> return Context.Elsewhere
-                }
+        private fun evaluateFrames(frames: List<Frame>, visited: Set<String>): Context {
+            for (frame in frames) {
+                val outcome = evaluateFrame(frame, visited) ?: continue
+                return outcome
             }
 
             return Context.Body
         }
 
-        private fun isBlockingBridge(callee: String?): Boolean {
-            if (callee == null) {
-                return false
+        private fun evaluateFrame(frame: Frame, visited: Set<String>): Context? {
+            if (frame.kind == "local-fun") {
+                // A local function runs where the code around it calls it.
+                return null
             }
 
-            val simple = simpleName(callee)
-            return simple == "runBlocking" || simple == "runTest"
+            if (frame.kind != "lambda") {
+                return Context.Elsewhere
+            }
+
+            if (frame.inline) {
+                return null
+            }
+
+            val callee = frame.callee
+            if (isBlockingBridge(callee)) {
+                return Context.Elsewhere
+            }
+
+            if (isBlockingScheduler(frame.dispatcher) || offloadedByChain(frame)) {
+                return Context.Offloaded
+            }
+
+            wrapperContext(frame, visited)?.let { return it }
+            if (frame.inheritsContext) {
+                return null
+            }
+
+            // A suspend lambda handed to no call (a default value, a property) runs
+            // where its caller runs it.
+            return if (frame.suspend && callee != null) Context.Coroutine(callee, frame.pos) else Context.Elsewhere
+        }
+
+        private fun wrapperContext(frame: Frame, visited: Set<String>): Context? {
+            val callee = frame.callee ?: return null
+            val paramIndex = frame.paramIndex ?: return null
+            val target = closedWrapperTarget(callee) ?: return null
+            if (target.key in visited) {
+                return null
+            }
+
+            val chains = target.paramInvokeFrames[paramIndex]
+            if (chains.isNullOrEmpty()) {
+                return null
+            }
+
+            val nextVisited = visited + target.key
+            val outcomes = chains.map { evaluateFrames(it, nextVisited) }
+            return when {
+                outcomes.all { it == Context.Offloaded } -> Context.Offloaded
+                outcomes.all { it == Context.Elsewhere } -> Context.Elsewhere
+                else -> null
+            }
+        }
+
+        private fun closedWrapperTarget(callee: String): Decl? {
+            if (callee.startsWith(EXT_PREFIX)) {
+                return null
+            }
+
+            val raw = program.decls[callee] ?: return null
+            val target = if (raw.isAbstract) {
+                soleImplementation(raw).singleOrNull()?.let { program.decls[it] }
+            } else {
+                raw
+            } ?: return null
+            val closed = !target.isAbstract && "open" !in target.flags && program.overriders[target.key].isNullOrEmpty()
+            return target.takeIf { closed }
         }
 
         private fun isBlockingScheduler(dispatcher: String?): Boolean {
@@ -331,4 +376,13 @@ internal object BlockingInAsync : Rule {
                 "then say so with `// kotachi-ignore[blocking-in-async]: <which dispatcher>`",
         )
     }
+}
+
+private fun isBlockingBridge(callee: String?): Boolean {
+    if (callee == null) {
+        return false
+    }
+
+    val simple = simpleName(callee)
+    return simple == "runBlocking" || simple == "runTest"
 }

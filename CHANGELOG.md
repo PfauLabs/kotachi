@@ -10,6 +10,42 @@ All notable changes to `kotachi` are documented here. The format follows
 
 - Add standalone Windows PowerShell installer (`install.ps1`) published alongside GitHub Releases and verified against a local release server in CI.
 
+### Changed
+
+- Scope sibling-language and inactive-variant identifier matching (`otherLangIdentifiers`) per Gradle unit
+  (including transitive dependents and `-Xfriend-paths` friends) instead of globally across unrelated modules,
+  and classify non-type member hits as deferred so colliding field names (`id`, `name`, `apply`) do not
+  resurrect dead enclosing classes (bumping `FACTS_FORMAT_VERSION` to 19).
+- `blocking-in-async`: detect blocking synthetic Java property getters (`urlConnection.inputStream`,
+  `dataSource.connection`) and propagate offloading/`runBlocking` semantics through closed, non-escaping
+  project wrapper functions.
+- `inert-config-field`: check Kotlin `object` config singletons (excluding self-registering DSL tables) in
+  addition to classes.
+- `time-in-test`: track measured-duration local `val`s (`val elapsed = System.nanoTime() - start`) into
+  assertions while staying silent on bare timestamps (`val now = Instant.now()`), and tokenize slow-suite
+  names on CamelCase/separator boundaries so unit tests like `WorkflowReloadCommandTest` or `HttpDownloadTest`
+  are no longer skipped.
+- `injected-methods`: ignore `@JvmInline value class` captures and `const val` reads on Kotlin `object`s, and
+  allow fluent property/extension/data chains on a single collaborator's return value.
+
+### Fixed
+
+- `blocking-in-async`: honor enclosing `withContext(Dispatchers.IO)` / `runBlocking` / caller-offloaded
+  contexts across nested context-inheriting scopes (`withTimeout`, `coroutineScope`, `withContext(NonCancellable)`,
+  implicit-receiver `launch`/`async`), resolve `CoroutineScope(Dispatchers.IO + ...).launch` receiver
+  dispatchers, and check `non_blocking_calls` against the static dispatch receiver type so inherited methods
+  like `ByteArrayOutputStream.write(ByteArray)` are not flagged.
+- `single-impl-abstraction`: recognize test mocks with inferred reified type arguments (`repo = mockk()`).
+- `unwired-code`: preserve `internal` declarations referenced by `--exclude`d `-Xfriend-paths` modules (and
+  fix KMP nested `classes/kotlin/<target>/<sourceSet>` friend-path matching), recognize self-registering
+  delegated DSL properties (`val ext by extending { ... }`), and keep `private` functions/properties exempt
+  from Java identifier fallbacks in `overwide-contract` and `write-only-state`.
+- `injected-methods`: skip public constructors in published/outside-API modules and Java/bytecode-referenced
+  classes.
+- `time-in-test`: recognize `for`-loop polling exits via `return`, exclude cold `flow`/`channelFlow`/`callbackFlow`
+  builders and lambdas assigned to fixture properties, and stop clock-flow propagation across string templates
+  and unrelated domain calls (e.g. `repo.revoke(id, System.currentTimeMillis()).shouldBeRight()`).
+
 ## [0.10.1] - 2026-12-19
 
 ### Changed

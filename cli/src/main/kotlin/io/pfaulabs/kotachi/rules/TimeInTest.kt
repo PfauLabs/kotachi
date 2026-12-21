@@ -7,6 +7,66 @@ import io.pfaulabs.kotachi.semantic.RefKind
 import io.pfaulabs.kotachi.semantic.UnitFacts
 import java.util.TreeMap
 
+private val WORKER_CALL_NAMES = setOf(
+    "launch",
+    "async",
+    "thread",
+    "Thread",
+    "execute",
+    "submit",
+    "runAsync",
+    "supplyAsync",
+)
+
+private val FLOW_BUILDER_CALLS = setOf(
+    "${EXT_PREFIX}kotlinx.coroutines.flow.flow",
+    "${EXT_PREFIX}kotlinx.coroutines.flow.channelFlow",
+    "${EXT_PREFIX}kotlinx.coroutines.flow.callbackFlow",
+)
+
+private val ASSERTION_NAMES = setOf("expectThat", "expect", "verify", "coVerify", "fail")
+
+/** CamelCase and separator tokenizer for source sets, Gradle project paths, and test file names. */
+private val TOKEN_SPLIT =
+    Regex("""[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])|(?<=[0-9])(?=[A-Z][a-z])|(?<=[A-Z])(?=[A-Z][a-z])""")
+
+private val SLOW_UNIT_TOKENS = setOf(
+    "integration",
+    "functional",
+    "e2e",
+    "acceptance",
+    "system",
+    "perf",
+    "performance",
+    "benchmark",
+    "benchmarks",
+    "load",
+    "stress",
+    "soak",
+    "smoke",
+    "jmh",
+)
+
+private val SLOW_BASENAME_TOKENS = setOf(
+    "integration",
+    "functional",
+    "e2e",
+    "acceptance",
+    "perf",
+    "performance",
+    "benchmark",
+    "stress",
+    "soak",
+    "smoke",
+)
+
+private val SLOW_EXACT_BASENAMES = setOf(
+    "LoadTest",
+    "LoadTests",
+    "SystemTest",
+    "SystemTests",
+)
+
 /**
  * Unit tests that depend on the real clock: they sleep for real and then assert, or they
  * assert on a wall-clock reading or a measured duration (driven by declarative
@@ -28,23 +88,6 @@ internal object TimeInTest : Rule {
 
     private const val MAX_ASSERTS = 3
 
-    private val WORKER_CALL_NAMES = setOf(
-        "launch",
-        "async",
-        "thread",
-        "Thread",
-        "execute",
-        "submit",
-        "runAsync",
-        "supplyAsync",
-    )
-
-    private val ASSERTION_NAMES = setOf("expectThat", "expect", "verify", "coVerify", "fail")
-
-    /** Source sets and paths of tests that exercise real time on purpose. */
-    private val SLOW_SUITES =
-        Regex("""(?i)(integration|functional|e2e|acceptance|system|perf|benchmark|load|stress|soak|smoke)""")
-
     override fun check(program: Program): List<Finding> {
         val findings = ArrayList<Finding>()
         for (decl in program.decls.values) {
@@ -63,9 +106,9 @@ internal object TimeInTest : Rule {
         return findings
     }
 
-    private fun isSlowSuite(unit: UnitFacts, decl: Decl): Boolean =
-        SLOW_SUITES.containsMatchIn(unit.id.substringAfterLast('/')) ||
-            SLOW_SUITES.containsMatchIn(decl.pos.file)
+    private fun isSlowSuite(unit: UnitFacts, decl: Decl): Boolean = hasSlowToken(unit.sourceSet, SLOW_UNIT_TOKENS) ||
+        hasSlowToken(unit.projectPath, SLOW_UNIT_TOKENS) ||
+        isSlowTestFile(decl.pos.file)
 
     private fun checkTestDecl(program: Program, decl: Decl): List<Finding> {
         val calls = program.outgoing[decl.key].orEmpty().filter { it.kind == RefKind.CALL }
@@ -100,11 +143,10 @@ internal object TimeInTest : Rule {
 
     /**
      * The assertion a clock reading flows into: as its argument, nested in another call there
-     * (`assertThat(Duration.ofNanos(System.nanoTime() - start))`), or along a fluent chain
-     * (`assertThat(expires).isAfter(Instant.now())`).
+     * (`assertThat(Duration.ofNanos(System.nanoTime() - start))`), through a local measured-duration
+     * `val`, or along a fluent chain (`assertThat(expires).isAfter(Instant.now())`).
      */
-    private fun assertionAround(call: Ref): String? =
-        call.argOf?.takeIf(::isAssertion) ?: call.flowsInto.firstOrNull(::isAssertion)
+    private fun assertionAround(call: Ref): String? = call.flowsInto.firstOrNull(::isAssertion)
 
     /** Assertion functions of kotlin.test, JUnit, AssertJ, Hamcrest, Truth, Kotest, Strikt and MockK. */
     private fun isAssertion(key: String): Boolean {
@@ -118,14 +160,15 @@ internal object TimeInTest : Rule {
 
     /**
      * The sleep holds up the test itself. It does not when it runs in a concurrent worker the
-     * test starts (`launch { }`, `thread { }`, `Thread { }`, an executor task) or in a callback handed to the
-     * code under test (`connect(getNewConnection = { … })`, an object literal): there it
-     * simulates slow work.
+     * test starts (`launch`, `thread`, `Thread`, an executor task), in a cold flow builder
+     * (`flow`, `channelFlow`, `callbackFlow`), in a lambda assigned to a fixture/stub property,
+     * or in a callback handed to the code under test (`connect(getNewConnection = { … })`, an
+     * object literal): there it simulates slow work.
      */
     private fun onTestPath(program: Program, call: Ref): Boolean = call.frames.none { (kind, callee) ->
         kind == "object" ||
-            (callee != null && callee.startsWith(EXT_PREFIX) && simpleName(callee) in WORKER_CALL_NAMES) ||
-            callee?.let { program.decls[it] }?.let { !program.isTest(it) } == true
+            (kind == "lambda" && callee == null) ||
+            (callee != null && isDetachedCallee(program, callee))
     }
 
     /** A sleep is real unless it is a coroutine `delay` under `runTest`'s virtual clock. */
@@ -192,6 +235,26 @@ internal object TimeInTest : Rule {
         )
     }
 }
+
+private fun hasSlowToken(raw: String, tokens: Set<String>): Boolean =
+    TOKEN_SPLIT.split(raw).any { it.isNotEmpty() && it.lowercase() in tokens }
+
+private fun isSlowTestFile(filePath: String): Boolean {
+    val baseName = filePath.substringAfterLast('/').substringAfterLast('\\').removeSuffix(".kt")
+    if (hasSlowToken(baseName, SLOW_BASENAME_TOKENS)) {
+        return true
+    }
+
+    if (baseName in SLOW_EXACT_BASENAMES) {
+        return true
+    }
+
+    return baseName.endsWith("IT") && baseName.dropLast(2).lastOrNull()?.isUpperCase() != true
+}
+
+private fun isDetachedCallee(program: Program, callee: String): Boolean = callee in FLOW_BUILDER_CALLS ||
+    (callee.startsWith(EXT_PREFIX) && simpleName(callee) in WORKER_CALL_NAMES) ||
+    program.decls[callee]?.let { !program.isTest(it) } == true
 
 /** `Thread.sleep` for members, `delay` for top-level or package-less functions. */
 private fun shortCallee(callee: String): String {

@@ -1,0 +1,1 @@
+- warning[time-in-test]: test code `CacheTest.storedBeforeNow` asserts on the real clock (`Instant.now`)

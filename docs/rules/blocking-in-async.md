@@ -26,7 +26,9 @@ Offload the blocking work with `withContext(Dispatchers.IO) { }`, or replace it 
 
 Guards are tested under [`tests/fixtures/blocking-in-async/variants/`](../../tests/fixtures/blocking-in-async/variants/):
 
-- Offloaded via `withContext`, `launch`, `async`, `<dispatcher> { }`, `runInterruptible`, or `flowOn` onto `Dispatchers.IO`, `asCoroutineDispatcher()`, `newFixedThreadPoolContext`, `newSingleThreadContext`, a parameter-injected dispatcher (`launch(ioDispatcher)`), or a combined context (`NonCancellable + Dispatchers.IO`). `Dispatchers.Default`, `Main`, and `Unconfined` do not count.
+- Offloaded via `withContext`, `launch`, `async`, `<dispatcher> { }`, `runInterruptible`, or `flowOn` onto `Dispatchers.IO`, `asCoroutineDispatcher()`, `newFixedThreadPoolContext`, `newSingleThreadContext`, a parameter-injected dispatcher (`launch(ioDispatcher)`), a combined context (`NonCancellable + Dispatchers.IO`), or a `CoroutineScope(Dispatchers.IO)` receiver. `Dispatchers.Default`, `Main`, and `Unconfined` do not count.
+- Inside a nested scope that inherits an outer blocking dispatcher (`coroutineScope`, `supervisorScope`, `withTimeout`, `withContext(NonCancellable)`, or implicit-receiver `launch`/`async`), or a non-open project wrapper whose functional parameter is invoked only on a blocking dispatcher or inside `runBlocking` without escaping.
+- Calling methods on in-memory non-blocking streams (`ByteArrayOutputStream`, `ByteArrayInputStream`, `StringReader`, `StringWriter`).
 - Every production caller already invokes the `suspend` function on a blocking dispatcher.
 - Called through an interface or abstract member with multiple production implementations.
 - Inside a `suspend` lambda stored in a property or default argument, or inside `runBlocking`, a thread, a callback, or a non-`suspend` function.

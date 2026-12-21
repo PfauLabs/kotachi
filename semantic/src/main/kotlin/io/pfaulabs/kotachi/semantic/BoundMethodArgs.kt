@@ -9,6 +9,7 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaClassKind
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaJavaFieldSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaKotlinPropertySymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaLocalVariableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaNamedClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaNamedFunctionSymbol
@@ -265,8 +266,8 @@ private class LambdaCollaboratorCollector(private val session: KaSession, initia
     private fun visitDotQualified(expr: KtDotQualifiedExpression) {
         with(session) {
             val selector = expr.selectorExpression
-            val objectRef = (selector as? KtNameReferenceExpression)?.mainReference?.resolveToSymbol()
-                as? KaNamedClassSymbol
+            val selectorSym = (selector as? KtNameReferenceExpression)?.mainReference?.resolveToSymbol()
+            val objectRef = selectorSym as? KaNamedClassSymbol
             if (objectRef != null && objectRef.classKind == KaClassKind.OBJECT) {
                 ReceiverResolver.objectReceiverInfo(objectRef)?.let { record(it, member = null) }
                 return
@@ -275,13 +276,19 @@ private class LambdaCollaboratorCollector(private val session: KaSession, initia
             val recv = KtPsiUtil.safeDeparenthesize(expr.receiverExpression)
             val recvInfo = ReceiverResolver.resolve(this, recv, locals)
             if (recvInfo == null) {
-                if (isExternalCallCollaborator(this, recv, locals)) {
+                if (isExternalCallCollaborator(this, recv, selector, locals)) {
                     aborted = true
                     return
                 }
 
                 visit(recv)
                 (selector as? KtCallExpression)?.let { forEachCallArg(it, ::visit) }
+                return
+            }
+
+            val objectConstRead = recvInfo.key.startsWith("object:") &&
+                (selectorSym as? KaKotlinPropertySymbol)?.isConst == true
+            if (objectConstRead) {
                 return
             }
 
@@ -453,7 +460,12 @@ private fun mutatedBareTarget(element: PsiElement): Pair<KtNameReferenceExpressi
     else -> null to null
 }
 
-private fun isExternalCallCollaborator(session: KaSession, recv: KtExpression, locals: Set<KaSymbol>): Boolean {
+private fun isExternalCallCollaborator(
+    session: KaSession,
+    recv: KtExpression,
+    selector: KtExpression?,
+    locals: Set<KaSymbol>,
+): Boolean {
     val isCallResult = recv is KtCallExpression ||
         (recv is KtDotQualifiedExpression && recv.selectorExpression is KtCallExpression)
     if (!isCallResult) {
@@ -466,9 +478,33 @@ private fun isExternalCallCollaborator(session: KaSession, recv: KtExpression, l
             return false
         }
 
-        val root = leftmostReceiver(recv) as? KtNameReferenceExpression
-        val rootSym = root?.mainReference?.resolveToSymbol()
-        rootSym == null || rootSym !in locals
+        val root = leftmostReceiver(recv)
+        val rootSym = (root as? KtNameReferenceExpression)?.mainReference?.resolveToSymbol()
+        if (rootSym != null && rootSym in locals) {
+            return false
+        }
+
+        val chainedOnCollaborator = ReceiverResolver.resolve(this, root, locals) != null &&
+            isAllowedChainSelector(this, type, selector)
+        !chainedOnCollaborator
+    }
+}
+
+private fun isAllowedChainSelector(session: KaSession, recvType: KaType, selector: KtExpression?): Boolean {
+    if (selector is KtNameReferenceExpression) {
+        return true
+    }
+
+    val call = selector as? KtCallExpression ?: return false
+    return with(session) {
+        val callee = call.resolveToCall()?.successfulFunctionCallOrNull()?.symbol ?: return false
+        if (callee.callableId?.classId == null) {
+            return true
+        }
+
+        val recvClass = (recvType.fullyExpandedType.lowerBoundIfFlexible() as? KaClassType)?.symbol
+            as? KaNamedClassSymbol
+        recvClass != null && (recvClass.isData || recvClass.isInline)
     }
 }
 
@@ -531,7 +567,7 @@ private object ReceiverResolver {
     private fun classReceiverTypeFq(classSymbol: KaNamedClassSymbol): String? {
         val excludedKind = classSymbol.classKind == KaClassKind.COMPANION_OBJECT ||
             classSymbol.classKind == KaClassKind.ENUM_CLASS
-        if (excludedKind || isFunctionalClass(classSymbol)) {
+        if (excludedKind || classSymbol.isInline || isFunctionalClass(classSymbol)) {
             return null
         }
 

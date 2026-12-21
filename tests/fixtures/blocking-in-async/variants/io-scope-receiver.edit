@@ -1,0 +1,16 @@
+Launching on a `CoroutineScope(Dispatchers.IO + Job())` receiver runs on the IO dispatcher.
+
+--- src/main/kotlin/demo/Service.kt
+    fun start() {
+        scope.launch {
+            File(root, "out.txt").writeText("started")
+        }
+    }
++++
+    private val ioScope = CoroutineScope(Dispatchers.IO + kotlinx.coroutines.Job())
+
+    fun start() {
+        ioScope.launch {
+            File(root, "out.txt").writeText("started")
+        }
+    }

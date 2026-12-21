@@ -47,8 +47,9 @@ internal class Roots(val program: Program) {
     val selfRegistering: Set<String>
 
     /**
-     * Members a framework calls or injects on an instance (`@EventHandler`, `@Inject`, `@PostConstruct`)
-     * of a class it does not create: they come alive with their class, once something creates or registers it.
+     * Members a framework calls or injects on an instance (`@EventHandler`, `@Inject`, `@PostConstruct`),
+     * or Java sources name on a class they do not create: they come alive with their class, once
+     * something creates or registers it.
      */
     val deferred: Set<String>
 
@@ -214,12 +215,18 @@ internal class Roots(val program: Program) {
     }
 }
 
-private fun namedRoot(program: Program, decl: Decl): RootClassification.Root? = when {
+private fun namedRoot(program: Program, decl: Decl): RootClassification? = when {
     program.isBytecodeReferenced(decl) -> RootClassification.Root("named in compiled sibling bytecode")
 
     // An override is called through its supertype, and lives with its class.
-    !decl.isPrivate && !decl.isOverride && decl.name in program.javaIdentifiers ->
-        RootClassification.Root("named in Java sources or another build variant")
+    !decl.isPrivate && !decl.isOverride && decl.name in program.javaIdentifiersFor(decl.unit) ->
+        if (decl.isType || decl.parent == null) {
+            RootClassification.Root("named in Java sources or another build variant")
+        } else if (namedInText(program, decl)) {
+            RootClassification.Root("named in a resource or string")
+        } else {
+            RootClassification.Deferred
+        }
 
     namedInText(program, decl) -> RootClassification.Root("named in a resource or string")
 

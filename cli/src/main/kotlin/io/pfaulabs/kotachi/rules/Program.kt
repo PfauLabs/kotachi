@@ -66,6 +66,23 @@ internal class Program(
     val overriders: Map<String, Set<String>>
 
     val javaIdentifiers: Set<String> = facts.externalRefs.otherLangIdentifiers.toCollection(TreeSet())
+    private val javaIdentifiersByUnitRaw: Map<String, List<String>> =
+        facts.externalRefs.otherLangIdentifiersByUnit.toMap(TreeMap())
+    private val dependentsByUnit: Map<String, Set<String>> by lazy {
+        val index = TreeMap<String, TreeSet<String>>()
+        for (unit in facts.units) {
+            for (dep in unit.dependencies) {
+                index.getOrPut(dep) { TreeSet() }.add(unit.id)
+            }
+
+            for (friend in unit.friends) {
+                index.getOrPut(friend) { TreeSet() }.add(unit.id)
+            }
+        }
+
+        index
+    }
+    private val javaIdentifiersByUnitCache = HashMap<String, Set<String>>() // determinism: lookup only
     val resourceNames: Set<String> = facts.externalRefs.resourceFqNames.toCollection(TreeSet())
     val graphqlTypeFields: Map<String, Set<String>> =
         facts.externalRefs.graphqlTypeFields.mapValuesTo(TreeMap()) { [_, fields] -> fields.toCollection(TreeSet()) }
@@ -177,7 +194,7 @@ internal class Program(
                         incoming[decl.key].orEmpty().any {
                             it.kind != RefKind.ANNOTATION && it.kind != RefKind.IMPORT
                         } ||
-                        decl.name in javaIdentifiers ||
+                        decl.name in javaIdentifiersFor(decl.unit) ||
                         decl.fqName in resourceNames ||
                         decl.fqName in bytecodeTypes
                     )
@@ -200,6 +217,38 @@ internal class Program(
     /** Declarations production code reaches from its entry points; tests left out. */
     val productionLive: Set<String> by lazy {
         Reachability(this, unwiredRoots).live(includeTests = false, honorSuppressions = true)
+    }
+
+    /**
+     * Identifiers from uncompiled sibling sources (Java/Groovy/Scala) and inactive Kotlin variants
+     * that can legally see [unitId]: [unitId] itself and any unit that transitively depends on or
+     * friends it.
+     */
+    fun javaIdentifiersFor(unitId: String): Set<String> {
+        if (javaIdentifiersByUnitRaw.isEmpty()) {
+            return javaIdentifiers
+        }
+
+        return javaIdentifiersByUnitCache.getOrPut(unitId) {
+            val ids = TreeSet<String>()
+            val visited = HashSet<String>() // determinism: lookup only
+            val queue = ArrayDeque<String>()
+            if (visited.add(unitId)) {
+                queue.addLast(unitId)
+            }
+
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                javaIdentifiersByUnitRaw[current]?.let { ids.addAll(it) }
+                for (dependent in dependentsByUnit[current].orEmpty()) {
+                    if (visited.add(dependent)) {
+                        queue.addLast(dependent)
+                    }
+                }
+            }
+
+            ids
+        }
     }
 
     fun isTest(decl: Decl): Boolean = units[decl.unit]?.isTest == true

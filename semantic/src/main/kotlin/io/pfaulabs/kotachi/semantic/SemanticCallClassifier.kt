@@ -46,7 +46,13 @@ internal class SemanticCallClassifier(models: SemanticModels) {
         supertypeCache.clear()
     }
 
-    fun classifyExternalCall(session: KaSession, symbol: KaSymbol, hasArgs: Boolean, flags: MutableSet<String>) {
+    fun classifyExternalCall(
+        session: KaSession,
+        symbol: KaSymbol,
+        hasArgs: Boolean,
+        flags: MutableSet<String>,
+        dispatchReceiverClassId: ClassId? = null,
+    ) {
         with(session) {
             val (ownerFq, methodName, ownerClassId) = resolveOwnerAndMethod(symbol) ?: return
             var resolvedSupertypes: Set<String>? = null
@@ -55,8 +61,13 @@ internal class SemanticCallClassifier(models: SemanticModels) {
                     resolvedSupertypes = it
                 }
             }
+            val receiverNonBlocking = dispatchReceiverClassId != null &&
+                nonBlocking.matches(dispatchReceiverClassId.asFqNameString(), methodName) {
+                    supertypeFqNames(dispatchReceiverClassId)
+                }
 
-            if (!nonBlocking.matches(ownerFq, methodName, supertypes) &&
+            if (!receiverNonBlocking &&
+                !nonBlocking.matches(ownerFq, methodName, supertypes) &&
                 blocking.matches(ownerFq, methodName, supertypes)
             ) {
                 flags += "blocking"
