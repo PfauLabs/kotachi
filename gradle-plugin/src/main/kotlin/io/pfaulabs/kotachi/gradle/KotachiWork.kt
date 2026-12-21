@@ -3,6 +3,7 @@ package io.pfaulabs.kotachi.gradle
 import io.pfaulabs.kotachi.api.Engine
 import io.pfaulabs.kotachi.api.Fixing
 import io.pfaulabs.kotachi.api.Request
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.provider.Property
 import org.gradle.workers.WorkAction
 import org.gradle.workers.WorkParameters
@@ -18,8 +19,8 @@ import java.net.URLClassLoader
  */
 internal abstract class KotachiWork : WorkAction<KotachiWork.Parameters> {
     interface Parameters : WorkParameters {
-        /** The kotachi install. */
-        val home: Property<String>
+        /** Ordered jars forming the analyzer runtime classpath. */
+        val classpath: ConfigurableFileCollection
 
         val request: Property<Request>
 
@@ -31,7 +32,7 @@ internal abstract class KotachiWork : WorkAction<KotachiWork.Parameters> {
     }
 
     override fun execute() {
-        val engine = engine(File(parameters.home.get(), "lib/kotachi-classpath.jar"))
+        val engine = engine(parameters.classpath.files.toList())
         val thread = Thread.currentThread()
         val previous = thread.contextClassLoader
         thread.contextClassLoader = engine.javaClass.classLoader
@@ -49,24 +50,22 @@ internal abstract class KotachiWork : WorkAction<KotachiWork.Parameters> {
     }
 
     private companion object {
+        private const val CLASSPATH_JAR_NAME = "kotachi-classpath.jar"
         private var cached: CachedEngine? = null
 
-        /** The analyzer of the install whose classpath jar is [classpath]; a rebuilt install loads anew. */
+        /** The analyzer for [jars]; reloads automatically when any jar changes. */
         @Synchronized
-        fun engine(classpath: File): Engine {
-            val key = cacheKey(classpath)
+        fun engine(jars: List<File>): Engine {
+            val key = cacheKey(jars)
             val current = cached
             if (current != null && current.key == key) {
                 return current.engine
             }
 
-            // The jar's manifest lists the install's other jars, in the launcher's order.
+            val urls = jars.map { it.toURI().toURL() }.toTypedArray()
+
             @Suppress("MissingUseCall") // ownership transfers to CachedEngine; closed on failure or eviction
-            val loader = URLClassLoader(
-                "kotachi",
-                arrayOf(classpath.toURI().toURL()),
-                ApiOnly(),
-            )
+            val loader = URLClassLoader("kotachi", urls, ApiOnly())
             var kept = false
             val engine = try {
                 val created = loader.loadClass(Engine.IMPLEMENTATION).getConstructor().newInstance() as Engine
@@ -84,15 +83,19 @@ internal abstract class KotachiWork : WorkAction<KotachiWork.Parameters> {
             return engine
         }
 
-        private fun cacheKey(classpath: File): String {
-            val libDir = classpath.parentFile
-
-            @Suppress("ForbiddenMethodCall") // sorted by file name
-            val jars = libDir?.listFiles { file -> file.isFile && file.name.endsWith(".jar") }
-                ?.sortedBy { it.name }
-                .orEmpty()
-            val fingerprint = jars.joinToString(";") { "${it.name}:${it.length()}:${it.lastModified()}" }
-            return "${classpath.absolutePath}|$fingerprint"
+        private fun cacheKey(jars: List<File>): String {
+            // A local `-Pkotachi.home` install passes the single manifest-only pathing jar;
+            // fingerprint its sibling jars so rebuilt installs reload cleanly.
+            val tracked = if (jars.size == 1 && jars[0].name == CLASSPATH_JAR_NAME) {
+                @Suppress("ForbiddenMethodCall") // sorted by file name
+                jars[0].parentFile
+                    ?.listFiles { file -> file.isFile && file.name.endsWith(".jar") }
+                    ?.sortedBy { it.name }
+                    ?: jars
+            } else {
+                jars
+            }
+            return tracked.joinToString(";") { "${it.absolutePath}:${it.length()}:${it.lastModified()}" }
         }
     }
 }

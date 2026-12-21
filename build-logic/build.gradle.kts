@@ -7,4 +7,5 @@ plugins {
 dependencies {
     compileOnly(libs.kotlin.gradle.plugin)
     compileOnly(libs.detekt.gradle.plugin)
+    compileOnly(libs.maven.publish.gradle.plugin)
 }

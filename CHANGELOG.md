@@ -6,6 +6,15 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Publish `io.pfaulabs.kotachi:kotachi-cli`, `kotachi-semantic`, and `kotachi-engine-api` to Maven Central,
+  and switch the Gradle plugin (`io.pfaulabs.kotachi`) from downloading the release `.tar.gz` directly from
+  GitHub Releases to resolving the analyzer through an isolated Gradle `kotachiAnalyzer` configuration
+  (supporting corporate Maven/Artifactory mirrors, Gradle dependency caching, `--offline`, and incremental
+  updates without re-downloading unchanged K2 Analysis API jars; `-Pkotachi.home` remains supported for
+  local installs).
+
 ## [0.11.0] - 2026-12-21
 
 ### Added
