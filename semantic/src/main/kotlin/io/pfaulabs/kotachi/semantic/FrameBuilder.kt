@@ -125,11 +125,11 @@ internal class FrameBuilder(
         }
 
         val enclosingLambda = enclosingLambdaReceiver(resolved, call) ?: return false
-        val outerFrame = frameCache.getOrPut(enclosingLambda) { lambdaFrame(enclosingLambda) }
-        return outerFrame.suspend && !outerFrame.inline
+        (val suspend, val inline) = frameCache.getOrPut(enclosingLambda) { lambdaFrame(enclosingLambda) }
+        return suspend && !inline
     }
 
-    private fun KaSession.enclosingLambdaReceiver(resolved: KaFunctionCall<*>, call: KtCallElement): KtExpression? {
+    private fun enclosingLambdaReceiver(resolved: KaFunctionCall<*>, call: KtCallElement): KtExpression? {
         for (receiver in listOfNotNull(resolved.extensionReceiver, resolved.dispatchReceiver)) {
             val implicit = receiver as? KaImplicitReceiverValue ?: continue
             val anon = when (val sym = implicit.symbol) {

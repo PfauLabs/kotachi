@@ -317,19 +317,19 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
         links: ProjectLinks,
     ): Map<String, List<String>> {
         val byTarget = TreeMap<String, TreeSet<String>>()
-        for (project in projects) {
-            if (project.projectPath in analyzed) {
+        for ((val projectPath, val buildDir, val units) in projects) {
+            if (projectPath in analyzed) {
                 continue
             }
 
-            val buildDir = Path.of(project.buildDir)
-            for (raw in project.units) {
-                val targets = links.friends(project.projectPath, raw).filter { it in unitIds }
+            val buildRootDir = Path.of(buildDir)
+            for (raw in units) {
+                val targets = links.friends(projectPath, raw).filter { it in unitIds }
                 if (targets.isEmpty()) {
                     continue
                 }
 
-                val sourceDirs = raw.kotlinDirs.filter { !isUnderBuildDir(it, buildDir) } + raw.javaDirs
+                val sourceDirs = raw.kotlinDirs.filter { !isUnderBuildDir(it, buildRootDir) } + raw.javaDirs
                 if (sourceDirs.isEmpty()) {
                     continue
                 }

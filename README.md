@@ -172,7 +172,7 @@ Without the plugin, add one line to `AGENTS.md` / `CLAUDE.md`:
 </p>
 
 - **Published libraries stay safe.** Modules publishing artifacts (`maven-publish`, plugin publishing, explicit API mode) keep their public API, while internal declarations and closed-world apps are checked in full.
-- **Frameworks, Android, KMP, Java &amp; codegen understood.** Loads your build's compiler plugins (serialization, all-open/Spring, no-arg/JPA, Parcelize, Lombok), respects Android manifests, other build variants/KMP targets, sibling Java callers, and test source sets, and never flags generated code.
+- **Frameworks, Android, KMP, Java &amp; codegen understood.** Loads your build's compiler plugins (serialization, all-open/Spring, no-arg/JPA, Parcelize, Lombok), respects Android manifests, other build variants/KMP targets, Multi-Release JARs, `-Xfriend-paths`, sibling Java bytecode, service/GraphQL resources, and test source sets, and never flags generated code.
 - **No partial results.** If a module fails to compile, `kotachi` prints the K2 compiler errors and exits with code `2` — never reporting from an incomplete program.
 
 ## What it catches
@@ -180,9 +180,9 @@ Without the plugin, add one line to `AGENTS.md` / `CLAUDE.md`:
 All **12 rules** run by default. Rules graduate to the **`slop`** profile only after proving **≥ 80% precision** across **≥ 30** hand-labeled findings on real repositories:
 
 - **Async &amp; coroutines** — [`blocking-in-async`](docs/rules/blocking-in-async.md) (`suspend` functions and coroutine bodies transitively reaching blocking I/O without `Dispatchers.IO`).
-- **Dead &amp; unwired code** — [`unwired-code`](docs/rules/unwired-code.md) *(autofix)* (dead declarations and clusters unreachable from any entry point, or test-only), [`write-only-state`](docs/rules/write-only-state.md) *(autofix)* (`var` state assigned and never read), [`inert-config-field`](docs/rules/inert-config-field.md) (deserialized config fields never read), [`fake-implementation`](docs/rules/fake-implementation.md) (placeholder bodies returning stub/constant success).
+- **Dead &amp; unwired code** — [`unwired-code`](docs/rules/unwired-code.md) *(autofix)* (dead declarations and clusters unreachable from any entry point, or test-only), [`write-only-state`](docs/rules/write-only-state.md) *(autofix)* (`var` state assigned and never read), [`inert-config-field`](docs/rules/inert-config-field.md) (config classes and `object` singletons with fields never read), [`fake-implementation`](docs/rules/fake-implementation.md) (placeholder bodies returning stub/constant success).
 - **Contracts &amp; abstractions** — [`overwide-contract`](docs/rules/overwide-contract.md) *(autofix)* (`T?` parameters no caller ever passes `null` to), [`single-impl-abstraction`](docs/rules/single-impl-abstraction.md) (internal interfaces with one impl and no test double), [`injected-methods`](docs/rules/injected-methods.md) (constructors injecting multiple methods of the same collaborator as separate function parameters).
-- **Architecture &amp; tests** — [`package-cycle`](docs/rules/package-cycle.md), [`long-file`](docs/rules/long-file.md), [`wide-directory`](docs/rules/wide-directory.md), [`time-in-test`](docs/rules/time-in-test.md) (wall-clock sleeps/waits in tests).
+- **Architecture &amp; tests** — [`package-cycle`](docs/rules/package-cycle.md), [`long-file`](docs/rules/long-file.md), [`wide-directory`](docs/rules/wide-directory.md), [`time-in-test`](docs/rules/time-in-test.md) (wall-clock sleeps and time-dependent assertions in tests).
 
 <details>
 <summary><b>Full rule catalog (3 <code>slop</code> + 3 <code>architecture</code> + 6 <code>experimental</code> rules)</b></summary>
@@ -242,7 +242,12 @@ files = ["models/*.toml"]
 
 [models.roots]
 entry_annotations = ["com.acme.CustomEndpoint"]
+instantiated_annotations = ["com.acme.ServiceBean"]
 member_ref_attributes = ["com.acme.Workflow#onFailure"]
+expr_ref_attributes = ["com.acme.Authorize#value"]
+
+[models.async]
+blocking_calls = ["com.acme.LegacyClient#execute"]
 ```
 
 </details>

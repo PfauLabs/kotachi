@@ -69,13 +69,13 @@ internal class Program(
         facts.externalRefs.otherLangIdentifiersByUnit.toMap(TreeMap())
     private val dependentsByUnit: Map<String, Set<String>> by lazy {
         val index = TreeMap<String, TreeSet<String>>()
-        for (unit in facts.units) {
-            for (dep in unit.dependencies) {
-                index.getOrPut(dep) { TreeSet() }.add(unit.id)
+        for ((val id, val dependencies, val friends) in facts.units) {
+            for (dep in dependencies) {
+                index.getOrPut(dep) { TreeSet() }.add(id)
             }
 
-            for (friend in unit.friends) {
-                index.getOrPut(friend) { TreeSet() }.add(unit.id)
+            for (friend in friends) {
+                index.getOrPut(friend) { TreeSet() }.add(id)
             }
         }
 

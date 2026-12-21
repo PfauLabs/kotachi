@@ -198,9 +198,7 @@ internal class ArgumentFlow(private val symbolResolver: SymbolResolver) {
 
     private fun KaSession.stepQualifiedReceiver(qualified: KtQualifiedExpression, out: MutableSet<String>): FlowStep {
         val selector = qualified.selectorExpression as? KtCallExpression
-        if (selector == null) {
-            return if (isTimeOrNumberType(qualified.expressionType)) FlowStep.PROPAGATE else FlowStep.STOP
-        }
+            ?: return if (isTimeOrNumberType(qualified.expressionType)) FlowStep.PROPAGATE else FlowStep.STOP
 
         val key = calleeKeyOf(selector)
         if (key != null) {

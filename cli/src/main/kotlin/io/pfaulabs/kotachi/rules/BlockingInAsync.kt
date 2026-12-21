@@ -165,17 +165,17 @@ internal object BlockingInAsync : Rule {
         private fun wrapperContext(frame: Frame, visited: Set<String>): Context? {
             val callee = frame.callee ?: return null
             val paramIndex = frame.paramIndex ?: return null
-            val target = closedWrapperTarget(callee) ?: return null
-            if (target.key in visited) {
+            (val key, val paramInvokeFrames) = closedWrapperTarget(callee) ?: return null
+            if (key in visited) {
                 return null
             }
 
-            val chains = target.paramInvokeFrames[paramIndex]
+            val chains = paramInvokeFrames[paramIndex]
             if (chains.isNullOrEmpty()) {
                 return null
             }
 
-            val nextVisited = visited + target.key
+            val nextVisited = visited + key
             val outcomes = chains.map { evaluateFrames(it, nextVisited) }
             return when {
                 outcomes.all { it == Context.Offloaded } -> Context.Offloaded
