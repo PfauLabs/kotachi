@@ -8,8 +8,9 @@ Agent instructions for `kotachi`. See `README.md` for the rule catalog.
   modules and source sets, or a closed world (the `architecture` profile adds file and directory size
   caps). Per-file style and smells belong to ktlint and detekt.
 - **Precision over recall.** Every false positive on idiomatic Kotlin is a bug. A `slop` rule ships
-  only at a precision of 0.80 or more over at least 30 labeled findings on the corpus; a rule that falls
-  short moves to `experimental` or is removed.
+  only at a precision of 0.80 or more over at least 30 labeled findings on the corpus and the held-out
+  repositories (`scripts/corpus/heldout/`) together; a rule that falls short moves to `experimental` or
+  is removed.
 - **Actionable diagnostics.** Every finding has a location, `= evidence:`, a concrete `= fix:` and a
   `= legit if:`. The rule table in `cli/.../rules/` drives `--help`, JSON, SARIF and the docs links;
   add a rule there and nowhere else.

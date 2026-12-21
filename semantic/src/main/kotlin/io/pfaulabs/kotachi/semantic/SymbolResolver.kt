@@ -8,12 +8,14 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaBackingFieldSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassLikeSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaNamedFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaPropertyAccessorSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolOrigin
 import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
 import org.jetbrains.kotlin.idea.references.mainReference
 import org.jetbrains.kotlin.psi.KtCallElement
+import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtParameter
@@ -53,6 +55,7 @@ internal class SymbolResolver(
                 return keyOfPsi(session, psi)?.let { ResolvedTarget(it, generated = false) }
             }
 
+            generatedComponent(session, original)?.let { return ResolvedTarget(it, generated = false) }
             val symbol = unwrapMemberOwner(original) ?: return null
             val [projectKey, generated] = projectKeyOf(symbol)
             if (projectKey != null) {
@@ -69,6 +72,17 @@ internal class SymbolResolver(
         }
     }
 
+    /** The constructor property that a data class's generated `componentN()` returns. */
+    private fun KaSession.generatedComponent(session: KaSession, symbol: KaSymbol): String? {
+        if (symbol !is KaNamedFunctionSymbol || symbol.origin != KaSymbolOrigin.SOURCE_MEMBER_GENERATED) {
+            return null
+        }
+
+        val index = COMPONENT_NAME.matchEntire(symbol.name.asString())?.groupValues?.get(1)?.toInt() ?: return null
+        val owner = symbol.containingDeclaration?.psi as? KtClass ?: return null
+        return owner.primaryConstructorParameters.getOrNull(index - 1)?.let { keyOfPsi(session, it) }
+    }
+
     private fun KaSession.projectKeyOf(symbol: KaSymbol): ProjectKey {
         var generated = false
         var current: KaSymbol? = symbol
@@ -77,7 +91,9 @@ internal class SymbolResolver(
             if (psi != null) {
                 val file = psi.containingFile
                 val key = if (file is KtFile && sourceIndex.contains(file)) keyOfPsi(this, psi) else null
-                return ProjectKey(key, generated)
+                // `entries`, `values()` and `valueOf()` have the enum class itself for their source.
+                val ofEnum = symbol is KaCallableSymbol && psi is KtClass
+                return ProjectKey(key, generated || ofEnum)
             }
 
             val pluginOrigin =
@@ -98,5 +114,9 @@ internal class SymbolResolver(
         is KaPropertyAccessorSymbol -> symbol.containingDeclaration
         is KaBackingFieldSymbol -> symbol.owningProperty
         else -> symbol
+    }
+
+    private companion object {
+        val COMPONENT_NAME = Regex("component([1-9][0-9]*)")
     }
 }

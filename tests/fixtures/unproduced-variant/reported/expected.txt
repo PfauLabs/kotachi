@@ -1,0 +1,31 @@
+warning[unproduced-variant]: production code checks for `Empty` but never produces it
+  --> src/main/kotlin/demo/Status.kt:31:13
+   |
+31 | data object Empty : Page
+   |             ^^^^^
+   = evidence: 1 check that cannot succeed: src/main/kotlin/demo/Status.kt:38:5
+   = evidence: nothing produces `Empty`, tests included
+   = fix: produce `Empty` where it was meant to come from, or remove it with the branches that handle it
+   = legit if: code kotachi cannot see produces it (reflection, a deserializer, another build); then say so with `// kotachi-ignore[unproduced-variant]: <who produces it>`
+
+warning[unproduced-variant]: production code checks for `Stale` but never produces it
+  --> src/main/kotlin/demo/Status.kt:29:12
+   |
+29 | data class Stale(val id: Int) : Page
+   |            ^^^^^
+   = evidence: 2 checks that cannot succeed: src/main/kotlin/demo/Main.kt:9:43, src/main/kotlin/demo/Status.kt:37:8
+   = evidence: only tests produce `Stale`: src/test/kotlin/demo/StatusTest.kt:9:38
+   = fix: produce `Stale` where it was meant to come from, or remove it with the branches that handle it
+   = legit if: code kotachi cannot see produces it (reflection, a deserializer, another build); then say so with `// kotachi-ignore[unproduced-variant]: <who produces it>`
+
+warning[unproduced-variant]: production code checks for `Status.SKIPPED` but never produces it
+ --> src/main/kotlin/demo/Status.kt:4:35
+  |
+4 | enum class Status { DONE, FAILED, SKIPPED }
+  |                                   ^^^^^^^
+   = evidence: 1 check that cannot succeed: src/main/kotlin/demo/Status.kt:11:12
+   = evidence: nothing produces `Status.SKIPPED`, tests included
+   = fix: produce `Status.SKIPPED` where it was meant to come from, or remove it with the branches that handle it
+   = legit if: code kotachi cannot see produces it (reflection, a deserializer, another build); then say so with `// kotachi-ignore[unproduced-variant]: <who produces it>`
+
+3 findings in 1 file

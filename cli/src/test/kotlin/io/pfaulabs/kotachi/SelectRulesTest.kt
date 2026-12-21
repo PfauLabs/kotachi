@@ -28,7 +28,10 @@ class SelectRulesTest {
             [rules.overwide-contract]
             enabled = false
         """.trimIndent()
-        assertEquals(listOf("blocking-in-async", "unwired-code"), select(Options(path), slopWithoutOne))
+        assertEquals(
+            listOf("blocking-in-async", "constant-parameter", "semantic-clone", "unproduced-variant", "unwired-code"),
+            select(Options(path), slopWithoutOne),
+        )
     }
 
     @Test
@@ -57,6 +60,9 @@ class SelectRulesTest {
     @Test
     fun `--ignore replaces the file's ignore`() {
         val options = Options(path, profile = "slop", ignore = listOf("blocking-in-async"))
-        assertEquals(listOf("overwide-contract", "unwired-code"), select(options, "ignore = [\"unwired-code\"]"))
+        assertEquals(
+            listOf("constant-parameter", "overwide-contract", "semantic-clone", "unproduced-variant", "unwired-code"),
+            select(options, "ignore = [\"unwired-code\"]"),
+        )
     }
 }

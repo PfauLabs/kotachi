@@ -145,6 +145,7 @@ internal class Roots(val program: Program) {
     private fun entryRoot(decl: Decl): RootClassification.Root? = when {
         "main" in decl.flags -> RootClassification.Root("main function")
         isApplicationMain(mainClassesByUnit, decl) -> RootClassification.Root("application main class")
+        program.isCreatedByHost(decl) -> RootClassification.Root("created by the program that loads it")
         program.isEffectivelyPublic(decl) -> apiRoot(program, decl)
         else -> null
     }
@@ -167,6 +168,8 @@ internal class Roots(val program: Program) {
             } else {
                 FRAMEWORK
             }
+
+        mayBeCalledByLibrary(program, decl) -> RootClassification.Deferred
 
         decl.kind == DeclKind.PROPERTY && inEntryAnnotatedClass(decl) ->
             RootClassification.Root("property of a framework-annotated class")
@@ -238,6 +241,11 @@ private fun apiRoot(program: Program, decl: Decl): RootClassification.Root? = wh
     decl.unit in program.usedByExcluded -> RootClassification.Root("public API used by excluded modules")
     else -> null
 }
+
+/** A member function with a library annotation kotachi does not know, such as IntelliJ's `@McpTool`. */
+private fun mayBeCalledByLibrary(program: Program, decl: Decl): Boolean =
+    decl.kind == DeclKind.FUN && program.parentOf(decl)?.isType == true &&
+        program.customAnnotations(decl).any { it !in program.declsByFqName }
 
 private fun hasBindingOrLifecycle(program: Program, decl: Decl): Boolean = program.hasAnyAnnotation(
     decl,

@@ -1,0 +1,1 @@
+- warning[unproduced-variant]: production code checks for `Stale` but never produces it

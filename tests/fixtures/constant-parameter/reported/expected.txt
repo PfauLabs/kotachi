@@ -1,0 +1,41 @@
+warning[constant-parameter]: `trim` of `inner` is `true` at every call
+  --> src/main/kotlin/demo/Render.kt:15:25
+   |
+15 | fun inner(text: String, trim: Boolean): String = if (trim) text.trim() else text
+   |                         ^^^^^^^^^^^^^
+   = evidence: 1 production call, all pass `true`: src/main/kotlin/demo/Render.kt:13:57
+   = evidence: `inner` branches on it at src/main/kotlin/demo/Render.kt:15:54, so the other side never runs
+   = fix: remove `trim` and the branch for any other value, or pass the value that branch was written for
+   = legit if: callers kotachi cannot see (Java, reflection, another build) pass another value; then say so with `// kotachi-ignore[constant-parameter]: <who passes it>`
+
+warning[constant-parameter]: `mode` of `mode` is `FAST` at every call
+  --> src/main/kotlin/demo/Render.kt:20:24
+   |
+20 | fun mode(text: String, mode: Mode): String = when (mode) {
+   |                        ^^^^^^^^^^
+   = evidence: 1 production call, all pass `FAST`: src/main/kotlin/demo/Main.kt:8:13
+   = evidence: `mode` branches on it at src/main/kotlin/demo/Render.kt:20:52, so the other side never runs
+   = fix: remove `mode` and the branch for any other value, or pass the value that branch was written for
+   = legit if: callers kotachi cannot see (Java, reflection, another build) pass another value; then say so with `// kotachi-ignore[constant-parameter]: <who passes it>`
+
+warning[constant-parameter]: `onProgress` of `recall` is `null` at every call
+ --> src/main/kotlin/demo/Render.kt:7:27
+  |
+7 | fun recall(query: String, onProgress: ((Int) -> Unit)? = null): Int {
+  |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = evidence: 1 production call, all leave it at its default, `null`: src/main/kotlin/demo/Main.kt:6:13
+   = evidence: `recall` branches on it at src/main/kotlin/demo/Render.kt:8:5, so the other side never runs
+   = fix: remove `onProgress` and the branch for any other value, or pass the value that branch was written for
+   = legit if: callers kotachi cannot see (Java, reflection, another build) pass another value; then say so with `// kotachi-ignore[constant-parameter]: <who passes it>`
+
+warning[constant-parameter]: `bold` of `render` is `false` at every call
+ --> src/main/kotlin/demo/Render.kt:4:26
+  |
+4 | fun render(text: String, bold: Boolean): String = if (bold) "<b>$text</b>" else text
+  |                          ^^^^^^^^^^^^^
+   = evidence: 2 production calls, all pass `false`: src/main/kotlin/demo/Main.kt:4:13, src/main/kotlin/demo/Main.kt:5:13
+   = evidence: `render` branches on it at src/main/kotlin/demo/Render.kt:4:55, so the other side never runs
+   = fix: remove `bold` and the branch for any other value, or pass the value that branch was written for
+   = legit if: callers kotachi cannot see (Java, reflection, another build) pass another value; then say so with `// kotachi-ignore[constant-parameter]: <who passes it>`
+
+4 findings in 1 file

@@ -1,0 +1,12 @@
+warning[unread-property]: production code fills in `Trace.line` but never reads it
+ --> internal/src/main/kotlin/demo/internal/Trace.kt:4:40
+  |
+4 | data class Trace(val file: String, val line: Int)
+  |                                        ^^^^
+   = evidence: `Trace` is built by 1 production reference: testing/src/main/kotlin/demo/testing/Checks.kt:8:17
+   = evidence: nothing reads `Trace.line` by name, tests included
+   = evidence: production code does not log, serialize or compare values of the class, or use them as keys
+   = fix: read `line` where it was meant to matter, or remove it and the code that computes it
+   = legit if: something kotachi cannot see reads it (reflection, a template, another build); then say so with `// kotachi-ignore[unread-property]: <who reads it>`
+
+1 finding in 1 file

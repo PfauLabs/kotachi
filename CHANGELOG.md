@@ -6,6 +6,37 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Seven rules, found by studying agent-written repositories and their bug fixes. `constant-parameter`,
+  `unproduced-variant` and `semantic-clone` are in the `slop` profile, so `--profile slop` reports more than before; the
+  others are `experimental`:
+  - `unread-property`: constructor properties that production code fills in and never reads.
+  - `constant-parameter`: parameters a function or class branches on that have one value at every call in the
+    program, followed through functions that only pass them on.
+  - `unproduced-variant`: enum entries, classes and objects that production code checks for and never produces.
+  - `semantic-clone`: functions in different files whose parameters and bodies are the same once locals are renamed
+    and names are resolved.
+  - `unused-contract-member`: interface members that are implemented but never used through the interface.
+  - `test-without-subject`: tests that never reach production code, such as those checking a private copy of it.
+  - `skipped-test`: JUnit Jupiter tests that never run, because their inferred result is not `Unit` or they are
+    private.
+
+### Changed
+
+- References to `entries`, `values()` and `valueOf()` of an enum are marked as generated, and destructuring a data
+  class reads the constructor properties it names (`FACTS_FORMAT_VERSION` bumped to 25).
+
+### Fixed
+
+- Plugins whose host creates their entry class (a Burp Suite `BurpExtension`) are no longer reported as dead code: a
+  public class that extends a type from a `compileOnly` library, can be created without arguments and is created
+  nowhere in the program is an entry point.
+- A member function with a library annotation kotachi does not know (IntelliJ's `@McpTool`) is live when its class is.
+- The public API of a project that a published module exposes, through an `api` dependency or a `compileOnly` one whose
+  classes it ships in its own jar, is public API too.
+- Loading the build model no longer fails on Android Gradle Plugin 8.5 (`No signature of method: ArrayList.get()`).
+
 ## [0.11.1] - 2026-12-21
 
 ### Changed

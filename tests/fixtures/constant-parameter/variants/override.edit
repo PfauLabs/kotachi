@@ -1,0 +1,14 @@
+A supertype fixes the signature.
+
+--- src/main/kotlin/demo/Render.kt
+fun render(text: String, bold: Boolean): String = if (bold) "<b>$text</b>" else text
++++
+interface Renderer {
+    fun render(text: String, bold: Boolean): String
+}
+
+object Html : Renderer {
+    override fun render(text: String, bold: Boolean): String = if (bold) "<b>$text</b>" else text
+}
+
+fun render(text: String, bold: Boolean): String = Html.render(text, bold)

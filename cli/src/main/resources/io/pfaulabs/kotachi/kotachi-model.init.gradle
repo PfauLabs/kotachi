@@ -123,6 +123,28 @@ def otherSourceDirsOf = { sourceSet ->
 // A project of this build, as opposed to an included build's or an external module.
 def isBuildProject = { id -> id instanceof ProjectComponentIdentifier && id.build.buildPath == ':' }
 
+// Libraries a source set only compiles against (`compileOnly`), as `group:module`: the program that loads the
+// code brings them. The Kotlin standard library is not such a host.
+def hostModulesOf = { Project project, String sourceSet ->
+    def prefix = sourceSet == 'main' ? '' : sourceSet
+    def names = ['compileOnly', 'compileOnlyApi'].collect { prefix.isEmpty() ? it : prefix + it.capitalize() }
+    names.collect { project.configurations.findByName(it) }.findAll { it != null }
+        .collectMany { it.dependencies.withType(ExternalModuleDependency).toList() }
+        .findAll { it.group != 'org.jetbrains.kotlin' }
+        .collect { "${it.group}:${it.name}".toString() } as TreeSet
+}
+// Projects of this build that a user of [project] gets as its API or that it ships inside its own jar:
+// an `api` dependency, or a `compileOnly` one, which the published metadata does not name.
+def exposedProjectsOf = { Project project ->
+    def exposing = ['', 'commonMain', 'jvmMain', 'androidMain'].collectMany { prefix ->
+        ['api', 'compileOnly', 'compileOnlyApi'].collect { prefix.isEmpty() ? it : prefix + it.capitalize() }
+    }
+    exposing.collect { project.configurations.findByName(it) }.findAll { it != null }
+        .collectMany { it.dependencies.withType(ProjectDependency).toList() }
+        // Gradle 8.11 named the path; `dependencyProject` is gone in Gradle 9.
+        .collect { it.hasProperty('path') ? it.path : it.dependencyProject.path } as TreeSet
+}
+
 // What a compilation's classpath is made of: its external artifacts and its dependency graph,
 // both resolved only when the model is written. [ownSourceSet] is the kotachi name of the
 // compilation; [javaSourceSet] its Gradle source set, if it has one.
@@ -136,7 +158,18 @@ def classpathSpec = { Project project, configuration, javaSourceSet, String ownS
         // The build's own projects: kotachi reads them from source, or their own model names their classes.
         view.componentFilter { id -> !isBuildProject(id) }
     }.files
+    def hostModules = hostModulesOf(project, ownSourceSet)
+    def host = hostModules.isEmpty() ? null : configuration.incoming.artifactView { view ->
+        view.lenient(false)
+        if (android) {
+            view.attributes { it.attribute(Attribute.of('artifactType', String), 'android-classes-jar') }
+        }
+        view.componentFilter { id ->
+            id instanceof ModuleComponentIdentifier && hostModules.contains("${id.group}:${id.module}".toString())
+        }
+    }.files
     [
+        host          : host,
         projectPath   : project.path,
         ownSourceSet  : ownSourceSet,
         external      : external,
@@ -298,6 +331,7 @@ def modelSpec = { Project project ->
         }
     } catch (Exception ignored) {
     }
+    model.exposes = exposedProjectsOf(project) as List
     def spec = [model: model, units: []]
     // When kotachi does not read it from source (another target, or left out with --exclude), the modules
     // that depend on it compile against what its variants publish.
@@ -548,6 +582,7 @@ def writeModel = { Map spec, File out ->
         def unit = new TreeMap(lazy.fixed)
         def (classpath, direct, dependencies, projectVariants, externalArtifacts) = resolveClasspath(lazy.classpath)
         unit.classpath = classpath
+        unit.hostClasspath = (lazy.classpath.host?.files ?: []).collect { it.canonicalPath }
         unit.directClasspath = direct
         unit.dependencies = dependencies
         unit.projectVariants = projectVariants
@@ -610,17 +645,21 @@ def writeModel = { Map spec, File out ->
     out.setText(JsonOutput.toJson(model), 'UTF-8')
 }
 
+// A test component of an Android variant. AGP 9 keeps host and device tests in maps by kind; AGP 8 has a property
+// for each, and from 8.5 a list of device tests as well.
+def androidTestOf = { variant, String tests, String kind, String single ->
+    def byKind = variant.hasProperty(tests) ? variant[tests] : null
+    byKind instanceof Map ? byKind.get(kind) : (variant.hasProperty(single) ? variant[single] : null)
+}
+
 def configureProject = { Project project ->
     androidPlugins.each { id ->
         project.pluginManager.withPlugin(id) {
             def components = project.extensions.getByName('androidComponents')
             components.onVariants(components.selector().all()) { variant ->
                 recordAndroidSources(project, variant.name, variant.sources)
-                // AGP 9 names tests host and device tests; AGP 8 names them unit and Android tests.
-                def unitTest = variant.hasProperty('hostTests') ? variant.hostTests?.get('UnitTest') :
-                    (variant.hasProperty('unitTest') ? variant.unitTest : null)
-                def androidTest = variant.hasProperty('deviceTests') ? variant.deviceTests?.get('AndroidTest') :
-                    (variant.hasProperty('androidTest') ? variant.androidTest : null)
+                def unitTest = androidTestOf(variant, 'hostTests', 'UnitTest', 'unitTest')
+                def androidTest = androidTestOf(variant, 'deviceTests', 'AndroidTest', 'androidTest')
                 recordAndroidSources(project, variant.name + 'UnitTest', unitTest?.sources)
                 recordAndroidSources(project, variant.name + 'AndroidTest', androidTest?.sources)
             }

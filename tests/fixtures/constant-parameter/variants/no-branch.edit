@@ -1,0 +1,6 @@
+Without a branch on it, no code is dead.
+
+--- src/main/kotlin/demo/Render.kt
+= if (bold) "<b>$text</b>" else text
++++
+= "$text:$bold"

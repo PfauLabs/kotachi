@@ -1,6 +1,6 @@
 # overwide-contract
 
-**Profile:** slop · **Severity:** error · **Category:** Overwide interfaces · **Precision:** 0.97 (31/32, 95% CI [0.84, 0.99]) · **Autofix:** yes
+**Profile:** slop · **Severity:** error · **Category:** Overwide interfaces · **Precision:** 0.97 (32/33, 95% CI [0.85, 0.99]) · **Autofix:** yes
 
 A nullable parameter (`T?`) or nullable extension receiver that no call in the whole program, tests included, passes `null` or a nullable value to. Every `?.`, `?:`, and null check inside becomes dead code.
 

@@ -1,0 +1,11 @@
+A lifecycle method brings the subject in.
+
+--- src/test/kotlin/demo/PrefixTest.kt
+    private fun extract(text: String): String? {
++++
+    @kotlin.test.BeforeTest
+    fun setUp() {
+        println(prefixOf("@"))
+    }
+
+    private fun extract(text: String): String? {

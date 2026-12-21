@@ -20,6 +20,10 @@ import org.jetbrains.kotlin.psi.KtParameter
 import org.jetbrains.kotlin.psi.KtPrimaryConstructor
 import org.jetbrains.kotlin.psi.KtPsiUtil
 
+/** The function branches on it, or its few values make it worth following from call to call. */
+private val Param.isSwitch: Boolean
+    get() = branch != null || type == "kotlin.Boolean" || defaultConstant != null
+
 /** [Ref.args] of a call to a project function or constructor. */
 internal class CallArguments(
     private val sourceIndex: SourceIndex,
@@ -33,7 +37,7 @@ internal class CallArguments(
     fun arguments(session: KaSession, element: KtElement, symbol: KaSymbol, target: String, from: String?): List<Arg> {
         return with(session) {
             (val params, val receiver) = decls[target] ?: return emptyList()
-            if (receiver?.nullable != true && params.none { it.nullable }) {
+            if (receiver?.nullable != true && params.none { it.nullable || it.isSwitch }) {
                 return emptyList()
             }
 
@@ -52,8 +56,14 @@ internal class CallArguments(
                 val type = expression.expressionType
                 val bare = KtPsiUtil.safeDeparenthesize(expression)
                 val nullLiteral = (bare as? KtConstantExpression)?.text == "null"
-                val argPos = sourceIndex.pos(expression)
-                args += Arg(index, admitsNull(type), nullLiteral, argPos, forwarded(expression, from))
+                args += Arg(
+                    param = index,
+                    nullable = admitsNull(type),
+                    nullLiteral = nullLiteral,
+                    pos = sourceIndex.pos(expression),
+                    forwards = forwarded(expression, from),
+                    constant = constantOf(expression),
+                )
             }
 
             args.sortedWith(compareBy({ it.param }, { it.pos }))

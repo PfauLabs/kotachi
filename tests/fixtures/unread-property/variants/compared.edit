@@ -1,0 +1,6 @@
+`==` reads every property.
+
+--- src/main/kotlin/demo/Main.kt
+    println("${report.files} files")
++++
+    println("${report.files} files, same: ${report == scan(emptyList())}")

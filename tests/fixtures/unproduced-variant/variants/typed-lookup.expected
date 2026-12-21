@@ -1,0 +1,1 @@
++ warning[unproduced-variant]: production code checks for `Kind.B` but never produces it

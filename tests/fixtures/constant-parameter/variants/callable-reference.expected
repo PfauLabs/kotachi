@@ -1,0 +1,1 @@
+- warning[constant-parameter]: `bold` of `render` is `false` at every call

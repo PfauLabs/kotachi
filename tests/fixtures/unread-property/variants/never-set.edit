@@ -1,0 +1,6 @@
+Nothing passes a value either: the property always has its default.
+
+--- src/main/kotlin/demo/Report.kt
+data class Point(val x: Int, val y: Int)
++++
+data class Point(val x: Int, val y: Int, val label: String? = null)

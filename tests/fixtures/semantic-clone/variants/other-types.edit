@@ -1,0 +1,6 @@
+Other parameter types make another function.
+
+--- src/main/kotlin/demo/Table.kt
+fun pad(row: String, by: String): String {
++++
+fun pad(row: String, by: String): CharSequence {

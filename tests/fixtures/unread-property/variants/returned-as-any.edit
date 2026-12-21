@@ -1,0 +1,14 @@
+A lambda that returns `Any` hands its result to code that may serialize it, whichever branch it comes from.
+
+--- src/main/kotlin/demo/Main.kt
+    println("${report.files} files")
++++
+    println("${report.files} files")
+    write { if (report.files > 1) report else Level.LOW }
+
+--- src/main/kotlin/demo/Report.kt
+data class Point(
++++
+fun write(payload: () -> Any) = println(payload())
+
+data class Point(

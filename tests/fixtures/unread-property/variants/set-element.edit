@@ -1,0 +1,7 @@
+A set hashes its elements.
+
+--- src/main/kotlin/demo/Main.kt
+    println("${report.files} files")
++++
+    println("${report.files} files")
+    println(listOf(report).toSet().size)

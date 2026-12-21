@@ -1,0 +1,1 @@
+- warning[semantic-clone]: `Table.pad` does exactly what `align` does

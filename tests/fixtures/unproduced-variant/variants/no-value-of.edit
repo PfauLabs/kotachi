@@ -1,0 +1,6 @@
+Without `valueOf` the entries come from code alone.
+
+--- src/main/kotlin/demo/Main.kt
+println(label(Kind.valueOf("A")))
++++
+println(label(Kind.A))

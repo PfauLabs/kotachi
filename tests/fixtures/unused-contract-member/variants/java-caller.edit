@@ -1,0 +1,11 @@
+Java calls it.
+
+--- src/main/java/demo/Tool.java
++++
+package demo;
+
+public class Tool {
+    static void run(Store store) {
+        store.flush();
+    }
+}

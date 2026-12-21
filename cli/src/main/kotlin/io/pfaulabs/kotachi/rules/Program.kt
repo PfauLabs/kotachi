@@ -82,6 +82,9 @@ internal class Program(
         index
     }
     private val javaIdentifiersByUnitCache = HashMap<String, Set<String>>() // determinism: lookup only
+
+    /** Library types whose implementations the program that loads the code creates. */
+    val hostTypes: Set<String> = facts.units.flatMapTo(TreeSet()) { it.hostTypes }
     val resourceNames: Set<String> = facts.externalRefs.resourceFqNames.toCollection(TreeSet())
     val graphqlTypeFields: Map<String, Set<String>> =
         facts.externalRefs.graphqlTypeFields.mapValuesTo(TreeMap()) { [_, fields] -> fields.toCollection(TreeSet()) }
@@ -209,6 +212,14 @@ internal class Program(
         }.mapTo(TreeSet()) { it.fqName }
     }
 
+    val subtypes: Map<String, Set<String>> by lazy { findSubtypes() }
+
+    val payloadTypes: Set<String> by lazy { findPayloadTypes() }
+
+    val materializedTypes: Set<String> by lazy { findMaterializedTypes() }
+
+    val wholeValueTypes: Set<String> by lazy { findWholeValueTypes() }
+
     val annotationRefs: AnnotationRefResolver by lazy { AnnotationRefResolver(this) }
 
     val unwiredRoots: Roots by lazy { Roots(this) }
@@ -259,6 +270,9 @@ internal class Program(
     fun isProduction(file: FileFacts): Boolean = !file.isGenerated && units[file.unit]?.isTest == false
 
     fun isTestRef(ref: Ref): Boolean = "test" in ref.flags
+
+    /** From production code that runs: not from a test, nor from a declaration `unwired-code` finds dead. */
+    fun isLiveRef(ref: Ref): Boolean = !isTestRef(ref) && (ref.from == null || ref.from in productionLive)
 
     /** Kinds of reference that are uses; imports are not. */
     fun isUse(ref: Ref): Boolean = ref.kind != RefKind.IMPORT
@@ -360,10 +374,17 @@ internal fun Program.supertypeFqNames(decl: Decl): Set<String> = supertypeFqCach
     visited
 }
 
-internal fun Program.handedToCallAsType(decl: Decl): Boolean =
-    incoming[decl.key].orEmpty().any { (val kind, val argOf) ->
-        kind == RefKind.CALLABLE_REF || (kind != RefKind.CALL && argOf != null)
-    }
+/** `Logger.getLogger(X::class.java)` takes only the name of the class. */
+private val LOGGER_FACTORIES =
+    Regex("""ext\|.*\.(\w*Log(ger|Manager|ging)?\w*)(\.\w+)?\.(getInstance|getLogger|logger)""")
+
+internal val Ref.namesLogger: Boolean get() = argOf?.let { LOGGER_FACTORIES.matches(it) } == true
+
+/** `X::class`, `::X` or `decode<X>()`: code that gets the class itself may build it or read it by reflection. */
+internal fun Program.handedToCallAsType(decl: Decl): Boolean = incoming[decl.key].orEmpty().any { ref ->
+    val asType = "class-literal" in ref.flags || "type-argument" in ref.flags
+    ref.kind == RefKind.CALLABLE_REF || (asType && !ref.namesLogger)
+}
 
 internal fun fileFacadeName(decl: Decl): String {
     val pkg = decl.fqName.removeSuffix(decl.name).removeSuffix(".")

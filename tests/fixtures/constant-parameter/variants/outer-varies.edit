@@ -1,0 +1,7 @@
+A forwarded parameter varies with its source.
+
+--- src/main/kotlin/demo/Main.kt
+println(outer("x"))
++++
+println(outer("x"))
+    println(outer("y", trim = false))

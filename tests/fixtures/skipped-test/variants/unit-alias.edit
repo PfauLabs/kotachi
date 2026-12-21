@@ -1,0 +1,15 @@
+An alias of `Unit` is `Unit`.
+
+--- src/test/kotlin/demo/ParseTest.kt
+class ParseTest {
++++
+typealias Outcome = Unit
+
+fun check(value: Int): Outcome = assertEquals(1, value)
+
+class ParseTest {
+
+--- src/test/kotlin/demo/ParseTest.kt
+fun rejectsText() = assertThrows<NumberFormatException> { parse("x") }
++++
+fun rejectsText() = check(parse("1"))

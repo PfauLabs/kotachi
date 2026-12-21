@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaClassifierSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaDeclarationSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaDestructuringDeclarationSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaNamedFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaScriptSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaTypeParameterSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
@@ -28,6 +29,7 @@ import org.jetbrains.kotlin.psi.KtClassInitializer
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtDeclaration
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
+import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtEnumEntry
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtFile
@@ -149,7 +151,7 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
             modality = symbol.modality.name.lowercase(),
             flags = flags(element, symbol),
             annotationUses = annotationExtractor.extractDeclAnnotations(this, element, symbol),
-            params = valueParamsOf(soleConstructor(element) ?: symbol),
+            params = valueParamsOf(soleConstructor(element) ?: symbol, bodyOf(element)),
             receiver = receiverOf(element, symbol),
             returnType = (symbol as? KaCallableSymbol)?.returnType?.let { renderType(it) },
             suppressedBy = directives.effectiveSuppressions(element),
@@ -198,7 +200,7 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
         )
     }
 
-    private fun KaSession.valueParamsOf(symbol: KaDeclarationSymbol): List<Param> =
+    private fun KaSession.valueParamsOf(symbol: KaDeclarationSymbol, body: KtElement?): List<Param> =
         (symbol as? KaFunctionSymbol)?.valueParameters.orEmpty().mapNotNull { parameter ->
             val psi = parameter.psi as? KtParameter ?: return@mapNotNull null
             Param(
@@ -212,6 +214,8 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
                 defaultPos = psi.defaultValue?.let { sourceIndex.pos(it) },
                 annotationUses = annotationExtractor.extractParamAnnotations(this, parameter),
                 isFunctional = isFunctionalType(parameter.returnType),
+                defaultConstant = psi.defaultValue?.let { constantOf(it) },
+                branch = body?.takeUnless { psi.isMutable }?.let { branchOn(psi, it) }?.let { sourceIndex.pos(it) },
             )
         }
 
@@ -305,6 +309,14 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
 
         if (element is KtNamedFunction && isMain(element, symbol)) {
             flags += "main"
+        }
+
+        if (element is KtNamedFunction && readsTypeArgument(element)) {
+            flags += "reads-type-argument"
+        }
+
+        if (symbol is KaNamedFunctionSymbol && !symbol.returnType.fullyExpandedType.isUnitType) {
+            flags += "returns-value"
         }
 
         return flags.toList()

@@ -1,0 +1,1 @@
++ warning[unread-property]: production code never sets or reads `Point.label`, which always keeps its default

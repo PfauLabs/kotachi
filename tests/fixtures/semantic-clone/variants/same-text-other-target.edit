@@ -1,0 +1,8 @@
+The same text calls another function here.
+
+--- src/main/kotlin/demo/Table.kt
+class Table {
++++
+private fun String.padEnd(n: Int): String = this + n
+
+class Table {

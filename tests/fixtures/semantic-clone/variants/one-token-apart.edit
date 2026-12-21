@@ -1,0 +1,6 @@
+The bodies differ in a literal.
+
+--- src/main/kotlin/demo/Table.kt
+it.padEnd(width) + "|"
++++
+it.padEnd(width) + "!"

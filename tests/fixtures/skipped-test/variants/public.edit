@@ -1,0 +1,6 @@
+Without `private` it runs.
+
+--- src/test/kotlin/demo/ParseTest.kt
+    private fun parsesZero()
++++
+    fun parsesZero()

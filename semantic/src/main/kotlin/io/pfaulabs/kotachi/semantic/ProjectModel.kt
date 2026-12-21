@@ -36,6 +36,8 @@ data class UnitModel(
     /** Roots that a build task generated (under a build directory). Their declarations are never reported. */
     val generatedRoots: List<String>,
     val classpath: List<String>,
+    /** Of [classpath], the libraries it only compiles against (`compileOnly`): the program that loads it has them. */
+    val hostClasspath: List<String> = emptyList(),
     /** Units this unit compiles against (project dependencies, resolved to their source sets). */
     val dependencies: List<String>,
     /** Units whose internal declarations this unit may see (Gradle `associateWith`, e.g. test → main). */

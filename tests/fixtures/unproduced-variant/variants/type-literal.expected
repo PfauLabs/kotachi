@@ -1,0 +1,2 @@
+- warning[unproduced-variant]: production code checks for `Empty` but never produces it
+- warning[unproduced-variant]: production code checks for `Stale` but never produces it

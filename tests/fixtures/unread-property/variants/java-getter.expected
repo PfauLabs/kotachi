@@ -1,0 +1,1 @@
+- warning[unread-property]: production code fills in `Report.skipped` but never reads it

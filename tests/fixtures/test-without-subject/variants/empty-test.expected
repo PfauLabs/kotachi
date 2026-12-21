@@ -1,0 +1,2 @@
+- error[test-without-subject]: 1 of 2 tests in `MixedTest` never reach production code
++ error[test-without-subject]: none of the 2 tests in `MixedTest` reaches production code

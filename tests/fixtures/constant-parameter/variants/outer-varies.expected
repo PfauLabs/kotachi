@@ -1,0 +1,1 @@
+- warning[constant-parameter]: `trim` of `inner` is `true` at every call

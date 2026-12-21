@@ -1,0 +1,6 @@
+A copy nothing calls is `unwired-code`'s finding.
+
+--- src/main/kotlin/demo/Main.kt
+    println(Table().pad("a;bb", ";"))
++++
+    println(Table())

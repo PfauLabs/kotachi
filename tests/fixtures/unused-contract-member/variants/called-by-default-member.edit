@@ -1,0 +1,16 @@
+Another member of the interface calls it.
+
+--- src/main/kotlin/demo/Store.kt
+    fun flush()
+
+    fun size(): Int
+}
+
+class
++++
+    fun flush()
+
+    fun size(): Int = 0.also { flush() }
+}
+
+class

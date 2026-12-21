@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * Bumped on every change to the shape or meaning of [ProgramFacts]. Facts with another
  * version are never read: they come from another kotachi and are treated as absent.
  */
-const val FACTS_FORMAT_VERSION = 19
+const val FACTS_FORMAT_VERSION = 25
 
 /** Prefix on [Ref.to], [Decl.overrides], [Decl.supertypes], and [Frame.callee] for targets outside the project. */
 const val EXT_PREFIX = "ext|"
@@ -57,6 +57,8 @@ data class ProgramFacts(
     val externalRefs: ExternalRefs = ExternalRefs(),
     /** Functions whose body only returns a constant and that carry a comment; see [Stub]. */
     val stubs: List<Stub>,
+    /** Ways production code uses whole values of project classes, one per class, unit and way; see [ValueUse]. */
+    val valueUses: List<ValueUse> = emptyList(),
 )
 
 @Serializable
@@ -91,6 +93,11 @@ data class UnitFacts(
     val libraries: List<String> = emptyList(),
     /** Resolved external Maven dependency coordinates (`group:artifact:version`). */
     val externalArtifacts: List<String> = emptyList(),
+    /**
+     * Library types that classes of this unit extend and that the program loading it brings (`compileOnly`): such a
+     * program finds the classes and creates them, as Burp Suite does with a `BurpExtension`.
+     */
+    val hostTypes: List<String> = emptyList(),
     /** Units this unit compiles against (direct project dependencies). */
     val dependencies: List<String> = emptyList(),
     /** Units this unit can see `internal` declarations of (`-Xfriend-paths`, e.g. `:app/test -> :app/main`). */
@@ -182,7 +189,9 @@ data class Decl(
     val modality: String,
     /**
      * Sorted markers: override, suspend, abstract, operator, ctor-property, main, var, delegated,
-     * custom-getter, custom-setter, pure-initializer (a property whose initializer, if any, has no effects), ...
+     * custom-getter, custom-setter, pure-initializer (a property whose initializer, if any, has no effects),
+     * returns-value (a function whose result type, inferred or declared, is not `Unit`), reads-type-argument (a
+     * function with `T::class` for its reified `T`), ...
      */
     val flags: List<String> = emptyList(),
     /** Annotations on this declaration, with transitive meta-annotations and string attributes. */
@@ -209,7 +218,17 @@ data class Decl(
      * the parameter does not escape (no non-call references) and every invocation is inside at least one frame.
      */
     val paramInvokeFrames: Map<Int, List<List<Frame>>> = emptyMap(),
+    /** For a production function with a body: what the body does, whatever its locals are called. */
+    val body: BodyDigest? = null,
 )
+
+/**
+ * The parameters and body of a function with comments and formatting dropped, locals and parameters renamed in
+ * order of appearance, and every other name replaced by the declaration it resolves to: two functions with one
+ * [hash] do the same thing.
+ */
+@Serializable
+data class BodyDigest(val hash: String, val tokens: Int)
 
 /** One annotation application on a declaration or parameter, with its meta-annotations and string arguments. */
 @Serializable
@@ -241,6 +260,10 @@ data class Param(
     val annotationUses: List<AnnotationFact> = emptyList(),
     /** True when the parameter's expanded type is a function type or functional (SAM) interface. */
     val isFunctional: Boolean = false,
+    /** The default value when it is a [Arg.constant]. */
+    val defaultConstant: String? = null,
+    /** Where the body of the function or class first branches on it: `if (p)`, `p == null`, `when (p)`, `p ?: x`. */
+    val branch: Pos? = null,
 )
 
 @Serializable
@@ -259,12 +282,15 @@ data class Ref(
      * `return`s, or of a `repeat` that `return`s), plus declarative model flags (`blocking`, `sleep`,
      * `wall-clock`).
      * `argument-name`: the name of a named argument, as `port` in `Config(port = 1)`; it passes a value in.
+     * `matched`: the name of a type or object that a value is only compared with: `is X`, `X ->`, `== X`.
+     * `class-literal`: a type named in `X::class`. `type-argument`: a type named in `decode<X>()`.
      * `value-used`: a `++`/`--` whose result is used, as in `"thread${count++}"`; it reads as well as writes.
      */
     val flags: List<String> = emptyList(),
     /**
      * For calls to project functions or constructors that have at least one nullable parameter or extension
-     * receiver: the arguments that were passed (absent ones used defaults). Empty otherwise.
+     * receiver, a `Boolean` one, one with a constant default or one the body branches on: the arguments that
+     * were passed (absent ones used defaults). Empty otherwise.
      */
     val args: List<Arg> = emptyList(),
     /** For [RefKind.CALL] references: lambdas, local functions and object literals up to [from], innermost first. */
@@ -324,6 +350,8 @@ data class Arg(
     val pos: Pos,
     /** The argument is the caller's own parameter at this index, passed on as it is (`put(item)` in `putOne(item)`). */
     val forwards: Int? = null,
+    /** `true`, `false`, `null`, `""`, `emptyList()` or an enum entry's qualified name, when it is written as one. */
+    val constant: String? = null,
 )
 
 /** [Arg.param] of the extension receiver: `x` in `x.f()`. */
@@ -395,6 +423,20 @@ data class Stub(
     val classComments: List<String> = emptyList(),
 )
 
+/** How code uses a whole value of a class, so that every property of it may matter. */
+@Serializable
+enum class ValueUseKind {
+    /** Handed to code that takes any value, or turned into text: a serializer, a logger, a string template. */
+    OPAQUE,
+
+    /** Compared or hashed: `==`, a `Set` element, a `Map` key. */
+    EQUALITY,
+}
+
+/** The first place in [unit] where a value of the project class [type] is used as a whole in the way of [kind]. */
+@Serializable
+data class ValueUse(val type: String, val kind: ValueUseKind, val unit: String, val pos: Pos)
+
 private inline fun <T> compareList(a: List<T>, b: List<T>, compare: (T, T) -> Int): Int {
     val common = minOf(a.size, b.size)
     for (i in 0 until common) {
@@ -428,7 +470,12 @@ private fun compareArg(a: Arg, b: Arg): Int {
         return cmp
     }
 
-    return compareValues(a.forwards, b.forwards)
+    cmp = compareValues(a.forwards, b.forwards)
+    if (cmp != 0) {
+        return cmp
+    }
+
+    return compareValues(a.constant, b.constant)
 }
 
 private fun compareRef(a: Ref, b: Ref): Int {

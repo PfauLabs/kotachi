@@ -1,6 +1,6 @@
 # blocking-in-async
 
-**Profile:** slop · **Severity:** error · **Category:** Async safety · **Precision:** 0.89 (32/36, 95% CI [0.75, 0.96])
+**Profile:** slop · **Severity:** error · **Category:** Async safety · **Precision:** 0.91 (30/33, 95% CI [0.76, 0.97])
 
 A `suspend` function or coroutine body (`launch`, `async`, `flow`) that reaches a blocking JDK or library call — directly or up to 4 plain calls deep — without offloading to a blocking dispatcher.
 
