@@ -30,23 +30,6 @@ private val ASSERTION_NAMES = setOf("expectThat", "expect", "verify", "coVerify"
 private val TOKEN_SPLIT =
     Regex("""[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])|(?<=[0-9])(?=[A-Z][a-z])|(?<=[A-Z])(?=[A-Z][a-z])""")
 
-private val SLOW_UNIT_TOKENS = setOf(
-    "integration",
-    "functional",
-    "e2e",
-    "acceptance",
-    "system",
-    "perf",
-    "performance",
-    "benchmark",
-    "benchmarks",
-    "load",
-    "stress",
-    "soak",
-    "smoke",
-    "jmh",
-)
-
 private val SLOW_BASENAME_TOKENS = setOf(
     "integration",
     "functional",
@@ -59,6 +42,8 @@ private val SLOW_BASENAME_TOKENS = setOf(
     "soak",
     "smoke",
 )
+
+private val SLOW_UNIT_TOKENS = SLOW_BASENAME_TOKENS + setOf("system", "benchmarks", "load", "jmh")
 
 private val SLOW_EXACT_BASENAMES = setOf(
     "LoadTest",

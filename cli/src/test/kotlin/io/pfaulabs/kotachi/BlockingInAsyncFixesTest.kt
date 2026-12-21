@@ -1,11 +1,7 @@
 package io.pfaulabs.kotachi
 
 import io.pfaulabs.kotachi.rules.BlockingInAsync
-import io.pfaulabs.kotachi.semantic.ExtractionResult
-import io.pfaulabs.kotachi.semantic.Extractor
-import io.pfaulabs.kotachi.semantic.ProjectModel
 import io.pfaulabs.kotachi.semantic.RefKind
-import io.pfaulabs.kotachi.semantic.UnitModel
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.test.Test
@@ -103,42 +99,20 @@ class BlockingInAsyncFixesTest {
         writeFile(root, "src/main/kotlin/demo/PollingAndService.kt", F8_F11_MAIN_SOURCE)
         writeFile(root, "src/test/kotlin/demo/GenericCallTest.kt", F8_TEST_SOURCE)
 
-        val mainUnit = testProjectModel(root).units.single()
-        val testUnit = UnitModel(
-            id = ":/test",
-            projectPath = ":",
-            sourceSet = "test",
-            isTest = true,
-            isLibrary = false,
-            kotlinRoots = listOf("src/test/kotlin"),
-            javaRoots = emptyList(),
-            resourceRoots = emptyList(),
-            generatedRoots = emptyList(),
-            classpath = defaultTestClasspath(),
-            dependencies = listOf(":/main"),
-            friends = listOf(":/main"),
-            languageVersion = null,
-            apiVersion = null,
-            jvmTarget = "17",
-            optIns = emptyList(),
-            compilerPlugins = emptyList(),
-            freeCompilerArgs = emptyList(),
-            mainClasses = emptyList(),
-            externalArtifacts = emptyList(),
-            otherClassesDirs = emptyList(),
-        )
-        val model = ProjectModel(root.toAbsolutePath().normalize().toString(), null, listOf(mainUnit, testUnit))
-        val models = Config.resolveModels(root, Config())
-        val result = Extractor(
-            model,
-            Path.of(System.getProperty("java.home")),
-            cacheDir = null,
-            semanticModels = models.semanticModels(),
-        ).extract()
-        val facts = when (result) {
-            is ExtractionResult.Ok -> result.facts
-            is ExtractionResult.Failed -> error("extraction failed: ${result.errors}")
-        }
+        val facts = extractMultiUnitProgram(
+            root,
+            listOf(
+                TestUnitSpec(id = ":/main", kotlinRoots = listOf("src/main/kotlin")),
+                TestUnitSpec(
+                    id = ":/test",
+                    sourceSet = "test",
+                    isTest = true,
+                    kotlinRoots = listOf("src/test/kotlin"),
+                    dependencies = listOf(":/main"),
+                    friends = listOf(":/main"),
+                ),
+            ),
+        ).facts
 
         val sleepRefs = facts.refs.filter { it.kind == RefKind.CALL && it.to == "ext|java.lang.Thread.sleep" }
         assertTrue(

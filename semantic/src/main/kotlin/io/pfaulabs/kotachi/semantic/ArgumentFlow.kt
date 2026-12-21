@@ -65,20 +65,23 @@ internal class ArgumentFlow(private val symbolResolver: SymbolResolver) {
     private val argumentCallCache = IdentityHashMap<KtElement, String>() // determinism: lookup only
 
     /** [Ref.argOf] and [Ref.flowsInto] of a reference of [kind] at [element]. */
-    fun flowOf(session: KaSession, element: KtElement, kind: RefKind, external: Boolean, isTest: Boolean): ArgFlow =
-        with(session) {
-            val testExternalCall = external && kind == RefKind.CALL && isTest
-            val argOf = if (!external || testExternalCall) argumentOf(element, kind, testExternalCall) else null
-            val flowsInto = if (testExternalCall) flowsInto(element) else emptyList()
-            ArgFlow(argOf, flowsInto)
-        }
+    fun flowOf(
+        session: KaSession,
+        element: KtElement,
+        kind: RefKind,
+        external: Boolean,
+        trackClockFlow: Boolean,
+    ): ArgFlow = with(session) {
+        val argOf = if (!external) argumentOf(element, kind) else null
+        val flowsInto = if (trackClockFlow) flowsInto(element) else emptyList()
+        ArgFlow(argOf, flowsInto)
+    }
 
     /**
      * The function whose argument contains [element], within the same declaration: the call
-     * the value flows into directly, as in `assertTrue(System.nanoTime() - start < 100)` or
-     * `elapsed shouldBeLessThan 100`.
+     * the value flows into directly, as in `mockk<Service>()`.
      */
-    private fun KaSession.argumentOf(element: KtElement, kind: RefKind, stopAtStringTemplate: Boolean): String? {
+    private fun KaSession.argumentOf(element: KtElement, kind: RefKind): String? {
         if (kind == RefKind.IMPORT) {
             return null
         }
@@ -86,10 +89,6 @@ internal class ArgumentFlow(private val symbolResolver: SymbolResolver) {
         var child: PsiElement = element
         var p: PsiElement? = element.parent
         while (p != null && p !is KtFile) {
-            if (stopAtStringTemplate && p is KtStringTemplateExpression) {
-                return null
-            }
-
             if (p is KtDeclaration && p !is KtFunctionLiteral) {
                 return null
             }

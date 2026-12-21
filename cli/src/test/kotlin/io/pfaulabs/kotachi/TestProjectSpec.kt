@@ -25,44 +25,101 @@ internal data class TestProjectSpec(
     val cacheDir: Path? = null,
 )
 
-internal fun testProjectModel(root: Path, spec: TestProjectSpec = TestProjectSpec()): ProjectModel {
-    val unit = UnitModel(
-        id = ":/main",
-        projectPath = ":",
-        sourceSet = "main",
-        isTest = false,
-        isLibrary = false,
-        kotlinRoots = spec.kotlinRoots,
-        javaRoots = spec.javaRoots,
-        resourceRoots = spec.resourceRoots,
-        generatedRoots = spec.generatedRoots,
-        classpath = defaultTestClasspath() + spec.classpath,
-        dependencies = emptyList(),
-        friends = emptyList(),
-        languageVersion = null,
-        apiVersion = null,
-        jvmTarget = "17",
-        optIns = emptyList(),
-        compilerPlugins = emptyList(),
-        freeCompilerArgs = emptyList(),
-        mainClasses = emptyList(),
-        externalArtifacts = spec.externalArtifacts,
-        otherClassesDirs = spec.otherClassesDirs,
-    )
-    return ProjectModel(root.toAbsolutePath().normalize().toString(), null, listOf(unit))
-}
+internal data class TestUnitSpec(
+    val id: String,
+    val projectPath: String = ":",
+    val sourceSet: String = "main",
+    val isTest: Boolean = false,
+    val isLibrary: Boolean = false,
+    val kotlinRoots: List<String> = listOf("src/main/kotlin"),
+    val javaRoots: List<String> = emptyList(),
+    val resourceRoots: List<String> = emptyList(),
+    val generatedRoots: List<String> = emptyList(),
+    val classpath: List<String> = emptyList(),
+    val dependencies: List<String> = emptyList(),
+    val friends: List<String> = emptyList(),
+    val externalArtifacts: List<String> = emptyList(),
+    val otherClassesDirs: List<String> = emptyList(),
+)
 
-internal fun extractTestProgram(root: Path, spec: TestProjectSpec = TestProjectSpec()): Program {
-    val models = Config.resolveModels(root, spec.config)
-    val model = testProjectModel(root, spec)
+internal fun testUnitModel(spec: TestUnitSpec): UnitModel = UnitModel(
+    id = spec.id,
+    projectPath = spec.projectPath,
+    sourceSet = spec.sourceSet,
+    isTest = spec.isTest,
+    isLibrary = spec.isLibrary,
+    kotlinRoots = spec.kotlinRoots,
+    javaRoots = spec.javaRoots,
+    resourceRoots = spec.resourceRoots,
+    generatedRoots = spec.generatedRoots,
+    classpath = defaultTestClasspath() + spec.classpath,
+    dependencies = spec.dependencies,
+    friends = spec.friends,
+    languageVersion = null,
+    apiVersion = null,
+    jvmTarget = "17",
+    optIns = emptyList(),
+    compilerPlugins = emptyList(),
+    freeCompilerArgs = emptyList(),
+    mainClasses = emptyList(),
+    externalArtifacts = spec.externalArtifacts,
+    otherClassesDirs = spec.otherClassesDirs,
+)
+
+internal fun testProjectModel(root: Path, spec: TestProjectSpec = TestProjectSpec()): ProjectModel = ProjectModel(
+    root.toAbsolutePath().normalize().toString(),
+    null,
+    listOf(
+        testUnitModel(
+            TestUnitSpec(
+                id = ":/main",
+                kotlinRoots = spec.kotlinRoots,
+                javaRoots = spec.javaRoots,
+                resourceRoots = spec.resourceRoots,
+                generatedRoots = spec.generatedRoots,
+                classpath = spec.classpath,
+                externalArtifacts = spec.externalArtifacts,
+                otherClassesDirs = spec.otherClassesDirs,
+            ),
+        ),
+    ),
+)
+
+internal fun extractMultiUnitProgram(
+    root: Path,
+    specs: List<TestUnitSpec>,
+    config: Config = Config(),
+    cacheDir: Path? = null,
+): Program {
+    val models = Config.resolveModels(root, config)
+    val model = ProjectModel(root.toAbsolutePath().normalize().toString(), null, specs.map(::testUnitModel))
     val jdkHome = Path.of(System.getProperty("java.home"))
-    val result = Extractor(model, jdkHome, cacheDir = spec.cacheDir, semanticModels = models.semanticModels()).extract()
+    val result = Extractor(model, jdkHome, cacheDir = cacheDir, semanticModels = models.semanticModels()).extract()
     val ok = when (result) {
         is ExtractionResult.Ok -> result
         is ExtractionResult.Failed -> error("extraction failed: ${result.errors}")
     }
     return Program(ok.facts, models)
 }
+
+internal fun extractTestProgram(root: Path, spec: TestProjectSpec = TestProjectSpec()): Program =
+    extractMultiUnitProgram(
+        root,
+        listOf(
+            TestUnitSpec(
+                id = ":/main",
+                kotlinRoots = spec.kotlinRoots,
+                javaRoots = spec.javaRoots,
+                resourceRoots = spec.resourceRoots,
+                generatedRoots = spec.generatedRoots,
+                classpath = spec.classpath,
+                externalArtifacts = spec.externalArtifacts,
+                otherClassesDirs = spec.otherClassesDirs,
+            ),
+        ),
+        config = spec.config,
+        cacheDir = spec.cacheDir,
+    )
 
 internal fun defaultTestClasspath(): List<String> =
     listOf(Path.of(Unit::class.java.protectionDomain.codeSource.location.toURI()).toAbsolutePath().toString())

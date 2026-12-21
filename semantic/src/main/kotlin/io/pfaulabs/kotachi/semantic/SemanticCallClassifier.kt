@@ -61,15 +61,15 @@ internal class SemanticCallClassifier(models: SemanticModels) {
                     resolvedSupertypes = it
                 }
             }
-            val receiverNonBlocking = dispatchReceiverClassId != null &&
+            val blockingMatch = blocking.matches(ownerFq, methodName, supertypes) &&
+                !nonBlocking.matches(ownerFq, methodName, supertypes)
+            val receiverNonBlocking = blockingMatch &&
+                dispatchReceiverClassId != null &&
+                dispatchReceiverClassId != ownerClassId &&
                 nonBlocking.matches(dispatchReceiverClassId.asFqNameString(), methodName) {
                     supertypeFqNames(dispatchReceiverClassId)
                 }
-
-            if (!receiverNonBlocking &&
-                !nonBlocking.matches(ownerFq, methodName, supertypes) &&
-                blocking.matches(ownerFq, methodName, supertypes)
-            ) {
+            if (blockingMatch && !receiverNonBlocking) {
                 flags += "blocking"
             }
 

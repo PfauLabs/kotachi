@@ -117,7 +117,7 @@ internal fun mergeCachedUnits(
     val refs = TreeSet<Ref>()
     val suppressions = TreeMap<String, Suppression>()
     val stubs = TreeMap<String, Stub>()
-    val unitRefs = ArrayList<Pair<String, ExternalRefs>>()
+    val unitRefs = ArrayList<ExternalRefs>()
     val warnings = ArrayList<NullWarning>()
     val notes = ArrayList<String>()
     notes += unsupportedNotes
@@ -131,7 +131,7 @@ internal fun mergeCachedUnits(
         refs += cached.refs
         cached.suppressions.forEach { suppressions[it.id] = it }
         cached.stubs.forEach { stubs[it.decl] = it }
-        unitRefs += cached.unitId to cached.externalRefs
+        unitRefs += cached.externalRefs
         warnings += cached.warnings
         notes += cached.notes
         neutralErrors += cached.neutralErrors
@@ -161,9 +161,8 @@ internal fun mergeCachedUnits(
     return ExtractionResult.Ok(facts, notes.distinct(), warnings)
 }
 
-private fun mergeExternalRefs(items: List<Pair<String, ExternalRefs>>): ExternalRefs {
-    val otherLangIdentifiers = TreeSet<String>()
-    val otherLangIdentifiersByUnit = TreeMap<String, List<String>>()
+private fun mergeExternalRefs(items: List<ExternalRefs>): ExternalRefs {
+    val otherLangIdentifiersByUnit = TreeMap<String, TreeSet<String>>()
     val resourceFqNames = TreeSet<String>()
     val graphqlTypeFields = TreeMap<String, TreeSet<String>>()
     val bytecodeTypes = TreeSet<String>()
@@ -172,10 +171,11 @@ private fun mergeExternalRefs(items: List<Pair<String, ExternalRefs>>): External
     val bytecodeImpls = TreeMap<String, TreeSet<String>>()
     var scannedOtherBytecode = false
 
-    fun mergeItem(unitId: String, ext: ExternalRefs) {
-        if (ext.otherLangIdentifiers.isNotEmpty()) {
-            otherLangIdentifiers += ext.otherLangIdentifiers
-            otherLangIdentifiersByUnit[unitId] = ext.otherLangIdentifiers.toSortedSet().toList()
+    fun mergeItem(ext: ExternalRefs) {
+        ext.otherLangIdentifiersByUnit.forEach { [unitId, ids] ->
+            if (ids.isNotEmpty()) {
+                otherLangIdentifiersByUnit.getOrPut(unitId) { TreeSet() }.addAll(ids)
+            }
         }
 
         resourceFqNames += ext.resourceFqNames
@@ -193,11 +193,10 @@ private fun mergeExternalRefs(items: List<Pair<String, ExternalRefs>>): External
         }
     }
 
-    items.forEach { [unitId, ext] -> mergeItem(unitId, ext) }
+    items.forEach(::mergeItem)
 
     return ExternalRefs(
-        otherLangIdentifiers = otherLangIdentifiers.toList(),
-        otherLangIdentifiersByUnit = otherLangIdentifiersByUnit,
+        otherLangIdentifiersByUnit = otherLangIdentifiersByUnit.mapValuesTo(TreeMap()) { [_, v] -> v.toList() },
         resourceFqNames = resourceFqNames.toList(),
         graphqlTypeFields = graphqlTypeFields.mapValuesTo(TreeMap()) { [_, v] -> v.toList() },
         bytecodeTypes = bytecodeTypes.toList(),

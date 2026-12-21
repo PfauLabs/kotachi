@@ -2,16 +2,8 @@ package io.pfaulabs.kotachi
 
 import io.pfaulabs.kotachi.rules.InertConfigField
 import io.pfaulabs.kotachi.rules.OverwideContract
-import io.pfaulabs.kotachi.rules.Program
 import io.pfaulabs.kotachi.rules.SingleImplAbstraction
 import io.pfaulabs.kotachi.rules.UnwiredCode
-import io.pfaulabs.kotachi.semantic.ExtractionResult
-import io.pfaulabs.kotachi.semantic.Extractor
-import io.pfaulabs.kotachi.semantic.Pos
-import io.pfaulabs.kotachi.semantic.ProjectModel
-import io.pfaulabs.kotachi.semantic.Ref
-import io.pfaulabs.kotachi.semantic.RefKind
-import io.pfaulabs.kotachi.semantic.UnitModel
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -20,7 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Focused audit tests for F1, F8 (rule half), F9, F14, and F15-2A. */
+/** Audit tests for excluded friends, per-unit Java scoping, inferred mocks, DSL delegates, and config objects. */
 class ScopingAndRulesAuditTest {
     @Test
     fun `F1 resolves KMP friend classes dirs and adds excluded friend sources to inactiveRoots`(@TempDir root: Path) {
@@ -125,32 +117,6 @@ class ScopingAndRulesAuditTest {
             ),
         )
 
-        val mockedKey = baseProgram.decls.values.first { it.name == "MockedRepo" }.key
-        val plainKey = baseProgram.decls.values.first { it.name == "PlainRepo" }.key
-        val syntheticPos = Pos("src/test/kotlin/demo/RepoTest.kt", 9, 16, 9, 23)
-        val syntheticRefs = baseProgram.facts.refs + listOf(
-            Ref(
-                from = null,
-                to = "ext|io.mockk.mockk",
-                kind = RefKind.CALL,
-                pos = syntheticPos,
-                flags = listOf("test"),
-                inferredReturnType = mockedKey,
-            ),
-            Ref(
-                from = null,
-                to = "ext|demo.createHelper",
-                kind = RefKind.CALL,
-                pos = syntheticPos,
-                flags = listOf("test"),
-                inferredReturnType = plainKey,
-            ),
-        )
-        val syntheticProgram = Program(baseProgram.facts.copy(refs = syntheticRefs), baseProgram.models)
-        val syntheticFindings = SingleImplAbstraction.check(syntheticProgram).map { it.message }
-        assertFalse(syntheticFindings.any { "MockedRepo" in it }, syntheticFindings.toString())
-        assertTrue(syntheticFindings.any { "PlainRepo" in it }, syntheticFindings.toString())
-
         val extractedFindings = SingleImplAbstraction.check(baseProgram).map { it.message }
         assertFalse(extractedFindings.any { "MockedRepo" in it }, extractedFindings.toString())
         assertTrue(extractedFindings.any { "PlainRepo" in it }, extractedFindings.toString())
@@ -187,52 +153,6 @@ class ScopingAndRulesAuditTest {
         assertFalse(findings.any { "UserSettings" in it }, findings.toString())
         assertFalse(findings.any { "companionVal" in it }, findings.toString())
     }
-}
-
-private data class TestUnitSpec(
-    val id: String,
-    val projectPath: String,
-    val sourceSet: String = "main",
-    val isTest: Boolean = false,
-    val kotlinRoots: List<String>,
-    val javaRoots: List<String> = emptyList(),
-    val dependencies: List<String> = emptyList(),
-    val friends: List<String> = emptyList(),
-)
-
-private fun extractMultiUnitProgram(root: Path, specs: List<TestUnitSpec>): Program {
-    val models = Config.resolveModels(root, Config())
-    val units = specs.map { spec ->
-        UnitModel(
-            id = spec.id,
-            projectPath = spec.projectPath,
-            sourceSet = spec.sourceSet,
-            isTest = spec.isTest,
-            isLibrary = false,
-            kotlinRoots = spec.kotlinRoots,
-            javaRoots = spec.javaRoots,
-            resourceRoots = emptyList(),
-            generatedRoots = emptyList(),
-            classpath = defaultTestClasspath(),
-            dependencies = spec.dependencies,
-            friends = spec.friends,
-            languageVersion = null,
-            apiVersion = null,
-            jvmTarget = "17",
-            optIns = emptyList(),
-            compilerPlugins = emptyList(),
-            freeCompilerArgs = emptyList(),
-            mainClasses = emptyList(),
-        )
-    }
-    val model = ProjectModel(root.toAbsolutePath().normalize().toString(), null, units)
-    val jdkHome = Path.of(System.getProperty("java.home"))
-    val result = Extractor(model, jdkHome, cacheDir = null, semanticModels = models.semanticModels()).extract()
-    val ok = when (result) {
-        is ExtractionResult.Ok -> result
-        is ExtractionResult.Failed -> error("extraction failed: ${result.errors}")
-    }
-    return Program(ok.facts, models)
 }
 
 private fun writeF1Models(realRoot: Path, modelDir: Path) {
@@ -449,12 +369,15 @@ private val F8_TEST_KT = """
     package demo
 
     inline fun <reified T : Any> mockk(): T = error("mock")
+    inline fun <reified T : Any> createHelper(): T = error("helper")
 
     class RepoTest {
         private lateinit var repo: MockedRepo
 
         fun setup() {
             repo = mockk()
+            val plain: PlainRepo = createHelper()
+            println(plain)
         }
     }
 """.trimIndent()

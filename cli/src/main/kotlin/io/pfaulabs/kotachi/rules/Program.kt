@@ -65,7 +65,6 @@ internal class Program(
     /** Declarations that override each declaration directly. */
     val overriders: Map<String, Set<String>>
 
-    val javaIdentifiers: Set<String> = facts.externalRefs.otherLangIdentifiers.toCollection(TreeSet())
     private val javaIdentifiersByUnitRaw: Map<String, List<String>> =
         facts.externalRefs.otherLangIdentifiersByUnit.toMap(TreeMap())
     private val dependentsByUnit: Map<String, Set<String>> by lazy {
@@ -226,7 +225,7 @@ internal class Program(
      */
     fun javaIdentifiersFor(unitId: String): Set<String> {
         if (javaIdentifiersByUnitRaw.isEmpty()) {
-            return javaIdentifiers
+            return emptySet()
         }
 
         return javaIdentifiersByUnitCache.getOrPut(unitId) {

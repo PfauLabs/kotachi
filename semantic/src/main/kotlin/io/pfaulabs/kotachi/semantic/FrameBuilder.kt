@@ -219,7 +219,7 @@ internal class FrameBuilder(
     }
 }
 
-private fun enclosingLambdaCall(function: KtExpression): KtCallElement? {
+internal fun enclosingLambdaCall(function: KtExpression): KtCallElement? {
     var argument: PsiElement? = outermostParenthesized(function).parent
     if (argument is KtLabeledExpression) {
         argument = argument.parent

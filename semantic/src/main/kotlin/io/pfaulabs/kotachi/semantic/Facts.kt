@@ -61,8 +61,6 @@ data class ProgramFacts(
 
 @Serializable
 data class ExternalRefs(
-    /** Identifiers in uncompiled sibling sources (Java, Groovy, Scala) and inactive Kotlin variants/targets. */
-    val otherLangIdentifiers: List<String> = emptyList(),
     /** Per-unit identifiers from uncompiled sibling sources and inactive Kotlin variants/targets, keyed by unit id. */
     val otherLangIdentifiersByUnit: Map<String, List<String>> = emptyMap(),
     /** Fully-qualified names in resources, SPI/Spring registrations, `plugin.yml`, manifests, and string literals. */
@@ -206,9 +204,9 @@ data class Decl(
      */
     val delegate: String? = null,
     /**
-     * For non-open project functions with functional parameters: enclosing call [Frame] chains at every
-     * direct invocation of parameter `index` inside the function's body, populated only when the parameter
-     * does not escape (no non-call references).
+     * For non-open production project functions with functional parameters: non-empty enclosing call [Frame]
+     * chains at every direct invocation of parameter `index` inside the function's body, populated only when
+     * the parameter does not escape (no non-call references) and every invocation is inside at least one frame.
      */
     val paramInvokeFrames: Map<Int, List<List<Frame>>> = emptyMap(),
 )
@@ -272,13 +270,14 @@ data class Ref(
     /** For [RefKind.CALL] references: lambdas, local functions and object literals up to [from], innermost first. */
     val frames: List<Frame> = emptyList(),
     /**
-     * For project-target references and external test calls: the function whose argument contains the reference
+     * For project-target references: the function whose argument contains the reference
      * (the value flows into that call), or whose type argument it is (`mockk<Service>()`).
      */
     val argOf: String? = null,
     /**
-     * For external calls in test units: every call the result flows into within its statement, innermost first,
-     * through arguments, operators, nested calls and receivers, and the calls a fluent chain is built from:
+     * For `wall-clock` external calls in test units: every call the result flows into within its statement
+     * (and across measured-duration local `val`s), innermost first, through arguments, operators, nested
+     * calls and receivers, and the calls a fluent chain is built from:
      * `[plus, isAfter, assertThat]` for `Instant.now` in `assertThat(x).isAfter(Instant.now().plus(ttl))`.
      */
     val flowsInto: List<String> = emptyList(),

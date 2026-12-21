@@ -5,18 +5,14 @@ import io.pfaulabs.kotachi.rules.TimeInTest
 import io.pfaulabs.kotachi.semantic.Decl
 import io.pfaulabs.kotachi.semantic.DeclKind
 import io.pfaulabs.kotachi.semantic.EXT_PREFIX
-import io.pfaulabs.kotachi.semantic.ExtractionResult
-import io.pfaulabs.kotachi.semantic.Extractor
 import io.pfaulabs.kotachi.semantic.FACTS_FORMAT_VERSION
 import io.pfaulabs.kotachi.semantic.FileFacts
 import io.pfaulabs.kotachi.semantic.Frame
 import io.pfaulabs.kotachi.semantic.Pos
 import io.pfaulabs.kotachi.semantic.ProgramFacts
-import io.pfaulabs.kotachi.semantic.ProjectModel
 import io.pfaulabs.kotachi.semantic.Ref
 import io.pfaulabs.kotachi.semantic.RefKind
 import io.pfaulabs.kotachi.semantic.UnitFacts
-import io.pfaulabs.kotachi.semantic.UnitModel
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.test.Test
@@ -312,40 +308,19 @@ private fun extractTimeTestProgram(
     projectPath: String = ":",
     kotlinRoots: List<String> = listOf("src/test/kotlin"),
     extraClasspath: List<String> = emptyList(),
-): Program {
-    val models = Config.resolveModels(root, Config())
-    val unit = UnitModel(
-        id = "$projectPath/$sourceSet",
-        projectPath = projectPath,
-        sourceSet = sourceSet,
-        isTest = true,
-        isLibrary = false,
-        kotlinRoots = kotlinRoots,
-        javaRoots = emptyList(),
-        resourceRoots = emptyList(),
-        generatedRoots = emptyList(),
-        classpath = defaultTestClasspath() + extraClasspath,
-        dependencies = emptyList(),
-        friends = emptyList(),
-        languageVersion = null,
-        apiVersion = null,
-        jvmTarget = "17",
-        optIns = emptyList(),
-        compilerPlugins = emptyList(),
-        freeCompilerArgs = emptyList(),
-        mainClasses = emptyList(),
-        externalArtifacts = emptyList(),
-        otherClassesDirs = emptyList(),
-    )
-    val model = ProjectModel(root.toAbsolutePath().normalize().toString(), null, listOf(unit))
-    val jdkHome = Path.of(System.getProperty("java.home"))
-    val result = Extractor(model, jdkHome, semanticModels = models.semanticModels()).extract()
-    val ok = when (result) {
-        is ExtractionResult.Ok -> result
-        is ExtractionResult.Failed -> error("extraction failed: ${result.errors}")
-    }
-    return Program(ok.facts, models)
-}
+): Program = extractMultiUnitProgram(
+    root,
+    listOf(
+        TestUnitSpec(
+            id = "$projectPath/$sourceSet",
+            projectPath = projectPath,
+            sourceSet = sourceSet,
+            isTest = true,
+            kotlinRoots = kotlinRoots,
+            classpath = extraClasspath,
+        ),
+    ),
+)
 
 private fun sleepingTestSource(pkg: String, className: String): String = """
     package $pkg
