@@ -65,12 +65,12 @@ class ConfigTest {
 
         val unknownRule = Config(enabled = mapOf("no-such-rule" to true))
         val unknown = assertFailsWith<ToolError> { Config.resolve(dir, unknownRule) }
-        assertTrue("kotachi { } block" in unknown.message.orEmpty(), unknown.message)
+        assertTrue("kotachi { } block" in unknown.message, unknown.message)
 
         dir.resolve(CONFIG_FILE).writeText("""profile = "architecture"""")
         assertEquals("architecture", Config.resolve(dir, null).profile)
         val twice = assertFailsWith<ToolError> { Config.resolve(dir, settings) }
-        assertTrue("configured twice" in twice.message.orEmpty(), twice.message)
+        assertTrue("configured twice" in twice.message, twice.message)
     }
 
     @Test

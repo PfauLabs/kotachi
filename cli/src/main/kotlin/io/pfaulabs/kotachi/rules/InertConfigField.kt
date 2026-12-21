@@ -185,7 +185,8 @@ internal object InertConfigField : Rule {
             is ConfigKind.Command -> field.delegate?.startsWith(kind.delegatePrefix) == true
 
             // Stored settings only: a delegated or derived property is computed from the others.
-            else -> "delegated" !in field.flags && (field.isCtorProperty || "initializer" in field.flags)
+            ConfigKind.Annotated, ConfigKind.Named ->
+                "delegated" !in field.flags && (field.isCtorProperty || "initializer" in field.flags)
         }
     }
 

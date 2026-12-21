@@ -159,9 +159,9 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
             try {
                 json.decodeFromString<RawProject>(file.readText())
             } catch (e: IOException) {
-                throw ToolError("cannot read build model $file: ${e.message}", e)
+                throw ToolError("cannot read build model $file: ${e.message ?: e}", e)
             } catch (e: SerializationException) {
-                throw ToolError("invalid build model $file: ${e.message}", e)
+                throw ToolError("invalid build model $file: ${e.message ?: e}", e)
             }
         }
         return toModel(projects, exclude)

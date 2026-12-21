@@ -13,9 +13,11 @@ class CheckCommandTest {
     private fun run(vararg args: String): Result {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
-        val outStream = PrintStream(out, true, Charsets.UTF_8)
-        val errStream = PrintStream(err, true, Charsets.UTF_8)
-        val code = guarded(errStream) { run(args.toList(), outStream, errStream) }
+        val code = PrintStream(out, true, Charsets.UTF_8).use { outStream ->
+            PrintStream(err, true, Charsets.UTF_8).use { errStream ->
+                guarded(errStream) { run(args.toList(), outStream, errStream) }
+            }
+        }
         return Result(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8))
     }
 

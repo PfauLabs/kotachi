@@ -27,7 +27,7 @@ internal object Baseline {
         val text = try {
             file.readText()
         } catch (e: IOException) {
-            throw ToolError("cannot read baseline $file: ${e.message}", e)
+            throw ToolError("cannot read baseline $file: ${e.message ?: e}", e)
         }
         val root = try {
             Json.parseToJsonElement(text) as? JsonObject ?: throw ToolError("baseline $file is not valid JSON")
@@ -36,7 +36,8 @@ internal object Baseline {
         }
         val version = (root["version"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
         if (version != BASELINE_VERSION) {
-            throw ToolError("baseline $file has version $version; this kotachi reads version $BASELINE_VERSION")
+            val shown = version?.toString() ?: "none"
+            throw ToolError("baseline $file has version $shown; this kotachi reads version $BASELINE_VERSION")
         }
 
         val entries = root["findings"] as? JsonArray ?: throw ToolError("baseline $file has no `findings` array")
@@ -72,7 +73,7 @@ internal object Baseline {
         try {
             Files.writeString(file, PRETTY.encodeToString(JsonObject.serializer(), json) + "\n")
         } catch (e: IOException) {
-            throw ToolError("cannot write baseline $file: ${e.message}", e)
+            throw ToolError("cannot write baseline $file: ${e.message ?: e}", e)
         }
     }
 }

@@ -16,7 +16,14 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
         allWarningsAsErrors.set(true)
-        freeCompilerArgs.add("-Xjdk-release=17")
+        extraWarnings.set(true)
+        progressiveMode.convention(true)
+        freeCompilerArgs.addAll(
+            "-Xjdk-release=17",
+            "-Xjsr305=strict",
+            "-Xjspecify-annotations=strict",
+            "-Xreturn-value-checker=full",
+        )
     }
 }
 

@@ -294,7 +294,7 @@ internal object UnwiredCode : Rule {
             DeclKind.TYPEALIAS -> "typealias "
             DeclKind.PROPERTY -> "property "
             DeclKind.FUN -> "function "
-            else -> ""
+            DeclKind.COMPANION, DeclKind.ENUM_ENTRY -> ""
         }
 
         return "$kind`${program.displayName(decl)}`"

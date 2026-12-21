@@ -131,7 +131,11 @@ internal class AnnotationExtractor {
                 }
             }
 
-            else -> {}
+            is KaAnnotationValue.ClassLiteralValue,
+            is KaAnnotationValue.EnumEntryValue,
+            is KaAnnotationValue.NestedAnnotationValue,
+            is KaAnnotationValue.UnsupportedValue,
+            -> {}
         }
     }
 }

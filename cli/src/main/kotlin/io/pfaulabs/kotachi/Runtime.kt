@@ -5,7 +5,7 @@ import java.io.File
 import java.nio.file.Path
 
 /** A failure that ends the run with exit code 2 and [message] on stderr. */
-internal class ToolError(message: String, cause: Throwable? = null) : Exception(message, cause)
+internal class ToolError(override val message: String, cause: Throwable? = null) : Exception(message, cause)
 
 internal val PRETTY = Json { prettyPrint = true }
 

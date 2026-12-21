@@ -214,7 +214,7 @@ internal class AnalysisSessionBuilder(
                 try {
                     processor.processOption(cliOption, value, configuration)
                 } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                    notes += "compiler plugin $id: option $name=$value was rejected (${e.message})"
+                    notes += "compiler plugin $id: option $name=$value was rejected (${e.message ?: e})"
                 }
             }
 
@@ -287,7 +287,7 @@ internal class AnalysisSessionBuilder(
 
             configuration.languageVersionSettings
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            notes += "${unit.id}: kotachi could not read the compiler arguments (${e.message}); " +
+            notes += "${unit.id}: kotachi could not read the compiler arguments (${e.message ?: e}); " +
                 "analyzed with default settings"
             LanguageVersionSettingsImpl(
                 language,

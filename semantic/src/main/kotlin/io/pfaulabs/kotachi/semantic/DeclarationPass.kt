@@ -7,11 +7,16 @@ import org.jetbrains.kotlin.analysis.api.resolution.KaImplicitReceiverValue
 import org.jetbrains.kotlin.analysis.api.resolution.successfulFunctionCallOrNull
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaClassInitializerSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassKind
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassLikeSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaClassifierSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaDeclarationSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaDestructuringDeclarationSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaScriptSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaTypeParameterSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
 import org.jetbrains.kotlin.kdoc.psi.api.KDoc
 import org.jetbrains.kotlin.lexer.KtTokens
@@ -228,8 +233,14 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
         val tag = kindTag(kind)
         val id = when (symbol) {
             is KaClassLikeSymbol -> symbol.classId?.asFqNameString()
+
             is KaCallableSymbol -> symbol.callableId?.asSingleFqName()?.asString()
-            else -> null
+
+            is KaTypeParameterSymbol,
+            is KaClassInitializerSymbol,
+            is KaDestructuringDeclarationSymbol,
+            is KaScriptSymbol,
+            -> null
         }
         val signature = signatureOf(symbol)
         if (id == null) {
@@ -266,7 +277,11 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
 
         is KaCallableSymbol -> symbol.receiverParameter?.returnType?.let { "[${renderType(it)}]" }.orEmpty()
 
-        else -> ""
+        is KaClassifierSymbol,
+        is KaClassInitializerSymbol,
+        is KaDestructuringDeclarationSymbol,
+        is KaScriptSymbol,
+        -> ""
     }
 
     private fun KaSession.flags(element: KtDeclaration, symbol: KaDeclarationSymbol): List<String> {
@@ -338,7 +353,7 @@ private fun KaSession.classKind(element: KtClassOrObject): DeclKind =
         KaClassKind.ANNOTATION_CLASS -> DeclKind.ANNOTATION_CLASS
         KaClassKind.COMPANION_OBJECT -> DeclKind.COMPANION
         KaClassKind.OBJECT -> DeclKind.OBJECT
-        else -> DeclKind.CLASS
+        KaClassKind.CLASS, KaClassKind.ANONYMOUS_OBJECT, null -> DeclKind.CLASS
     }
 
 /**
@@ -369,16 +384,32 @@ private fun KaSession.registersItself(property: KtProperty): Boolean {
 
 private fun fqNameOf(symbol: KaDeclarationSymbol, fallback: String): String = when (symbol) {
     is KaClassLikeSymbol -> symbol.classId?.asFqNameString() ?: fallback
+
     is KaCallableSymbol -> symbol.callableId?.asSingleFqName()?.asString() ?: fallback
-    else -> fallback
+
+    is KaTypeParameterSymbol,
+    is KaClassInitializerSymbol,
+    is KaDestructuringDeclarationSymbol,
+    is KaScriptSymbol,
+    -> fallback
 }
 
 private fun kindTag(kind: DeclKind): String = when (kind) {
     DeclKind.FUN -> "fun"
+
     DeclKind.PROPERTY -> "prop"
+
     DeclKind.TYPEALIAS -> "alias"
+
     DeclKind.ENUM_ENTRY -> "entry"
-    else -> "class"
+
+    DeclKind.CLASS,
+    DeclKind.INTERFACE,
+    DeclKind.OBJECT,
+    DeclKind.COMPANION,
+    DeclKind.ENUM_CLASS,
+    DeclKind.ANNOTATION_CLASS,
+    -> "class"
 }
 
 private fun parentDeclaration(element: KtDeclaration): KtDeclaration? {

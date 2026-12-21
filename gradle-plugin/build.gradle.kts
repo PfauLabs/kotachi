@@ -14,6 +14,7 @@ kotlin {
     compilerOptions {
         apiVersion.set(KotlinVersion.KOTLIN_2_2)
         languageVersion.set(KotlinVersion.KOTLIN_2_2)
+        progressiveMode.set(false)
         // 2.2 is deprecated but still emitted; every other warning still fails the build.
         freeCompilerArgs.add("-Xsuppress-version-warnings")
     }

@@ -69,12 +69,12 @@ class IfStatementBracesTest {
 
     @Test
     fun `if whose value is used stays an expression`() {
-        val code = """
+        val code = $$"""
 
             fun label(n: Int): String {
                 val noun = if (n == 1) "file" else "files"
                 val more = listOf(1).map { if (it > n) "a" else "b" }
-                return if (n > 0) "${'$'}n ${'$'}noun ${'$'}more" else "none"
+                return if (n > 0) "$n $noun $more" else "none"
             }
 
             fun short(n: Int) = if (n > 0) 1 else 0

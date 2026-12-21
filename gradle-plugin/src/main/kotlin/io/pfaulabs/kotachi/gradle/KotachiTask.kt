@@ -135,7 +135,9 @@ abstract class KotachiTask : DefaultTask() {
             parameters.outcome.set(result.absolutePath)
         }
         queue.await()
-        return ObjectInputStream(result.inputStream()).use { it.readObject() as Outcome }
+        return result.inputStream().use { input ->
+            ObjectInputStream(input).use { it.readObject() as Outcome }
+        }
     }
 
     /** Writes [outcome]'s report (to [outputFile] or the console) and logs any error messages. */
