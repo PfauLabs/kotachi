@@ -21,7 +21,15 @@ internal fun Program.isBytecodeReferenced(decl: Decl): Boolean {
 
         DeclKind.PROPERTY -> isBytecodePropertyAccessed(decl, includeSetter = true)
 
-        else -> false
+        DeclKind.CLASS,
+        DeclKind.INTERFACE,
+        DeclKind.OBJECT,
+        DeclKind.COMPANION,
+        DeclKind.ENUM_CLASS,
+        DeclKind.ANNOTATION_CLASS,
+        DeclKind.ENUM_ENTRY,
+        DeclKind.TYPEALIAS,
+        -> false
     }
 }
 

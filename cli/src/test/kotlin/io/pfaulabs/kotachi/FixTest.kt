@@ -72,9 +72,11 @@ class FixTest {
 
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
-        val outStream = PrintStream(out, true, Charsets.UTF_8)
-        val errStream = PrintStream(err, true, Charsets.UTF_8)
-        val code = guarded(errStream) { run(listOf("fix", dir.toString()), outStream, errStream) }
+        val code = PrintStream(out, true, Charsets.UTF_8).use { outStream ->
+            PrintStream(err, true, Charsets.UTF_8).use { errStream ->
+                guarded(errStream) { run(listOf("fix", dir.toString()), outStream, errStream) }
+            }
+        }
         val errText = err.toString(Charsets.UTF_8)
         assertEquals(EXIT_ERROR, code)
         assertTrue("uncommitted changes" in errText, errText)
@@ -102,13 +104,17 @@ class FixTest {
         val session = Session(Config(), listOf("overwide-contract"), emptySet(), loaded, silentProgress())
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
-        val code = fix(
-            session,
-            FixOptions(dryRun = false, allowDirty = true),
-            viaPlugin = false,
-            PrintStream(out, true, Charsets.UTF_8),
-            PrintStream(err, true, Charsets.UTF_8),
-        )
+        val code = PrintStream(out, true, Charsets.UTF_8).use { outStream ->
+            PrintStream(err, true, Charsets.UTF_8).use { errStream ->
+                fix(
+                    session,
+                    FixOptions(dryRun = false, allowDirty = true),
+                    viaPlugin = false,
+                    outStream,
+                    errStream,
+                )
+            }
+        }
         val summary = out.toString(Charsets.UTF_8)
         assertEquals(EXIT_FINDINGS, code)
         assertTrue("fixed 0 findings" in summary, summary)
@@ -156,11 +162,14 @@ class FixTest {
 
     private fun fix(run: FixtureRun, options: FixOptions): Pair<Int, String> {
         val config = Config.load(run.dir)
-        val err = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8)
         val selected = selectRules(Options(run.dir), config)
-        val session = Session(config, selected, emptySet(), run.loaded, Progress(false, err))
         val out = ByteArrayOutputStream()
-        val code = fix(session, options, viaPlugin = false, PrintStream(out, true, Charsets.UTF_8), err)
+        val code = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8).use { err ->
+            val session = Session(config, selected, emptySet(), run.loaded, Progress(false, err))
+            PrintStream(out, true, Charsets.UTF_8).use { outStream ->
+                fix(session, options, viaPlugin = false, outStream, err)
+            }
+        }
         return code to out.toString(Charsets.UTF_8)
     }
 

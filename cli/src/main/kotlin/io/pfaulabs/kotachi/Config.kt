@@ -57,7 +57,7 @@ internal data class Config(
             val text = try {
                 file.readText()
             } catch (e: IOException) {
-                throw ToolError("cannot read $CONFIG_FILE: ${e.message}", e)
+                throw ToolError("cannot read $CONFIG_FILE: ${e.message ?: e}", e)
             }
             return parse(text, CONFIG_FILE)
         }
@@ -108,7 +108,7 @@ internal data class Config(
         } catch (e: PatternSyntaxException) {
             throw ToolError("$source: invalid glob `$glob` in `exclude_paths`: ${e.description}", e)
         } catch (e: IllegalArgumentException) {
-            throw ToolError("$source: invalid glob `$glob` in `exclude_paths`: ${e.message}", e)
+            throw ToolError("$source: invalid glob `$glob` in `exclude_paths`: ${e.message ?: e}", e)
         }
     }
 }
@@ -254,7 +254,7 @@ private fun checkConfigNames(config: Config, name: String) {
     }
 
     for (glob in config.excludePaths) {
-        Config.compileGlob(glob, name)
+        val _ = Config.compileGlob(glob, name)
     }
 
     try {

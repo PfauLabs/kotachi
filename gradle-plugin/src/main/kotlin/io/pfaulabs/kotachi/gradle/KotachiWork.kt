@@ -43,7 +43,9 @@ internal abstract class KotachiWork : WorkAction<KotachiWork.Parameters> {
             thread.contextClassLoader = previous
         }
 
-        ObjectOutputStream(File(parameters.outcome.get()).outputStream()).use { it.writeObject(outcome) }
+        File(parameters.outcome.get()).outputStream().use { output ->
+            ObjectOutputStream(output).use { it.writeObject(outcome) }
+        }
     }
 
     private companion object {
@@ -59,6 +61,7 @@ internal abstract class KotachiWork : WorkAction<KotachiWork.Parameters> {
             }
 
             // The jar's manifest lists the install's other jars, in the launcher's order.
+            @Suppress("MissingUseCall") // ownership transfers to CachedEngine; closed on failure or eviction
             val loader = URLClassLoader(
                 "kotachi",
                 arrayOf(classpath.toURI().toURL()),

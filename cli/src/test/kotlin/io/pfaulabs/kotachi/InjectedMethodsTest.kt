@@ -38,7 +38,7 @@ class InjectedMethodsTest {
     }
 }
 
-private val POSITIVE_CASES = """
+private val POSITIVE_CASES = $$"""
     package demo
 
     import java.util.function.BooleanSupplier
@@ -46,7 +46,7 @@ private val POSITIVE_CASES = """
 
     class Client {
         suspend fun ready(): Boolean = true
-        suspend fun fetch(id: String, limit: Int): String = "${'$'}id:${'$'}limit"
+        suspend fun fetch(id: String, limit: Int): String = "$id:$limit"
         fun alive(): Boolean = true
         fun format(x: Int): String = x.toString()
     }
@@ -99,7 +99,7 @@ private val POSITIVE_CASES = """
         private val worldName: (Int) -> String?,
         private val materialIds: () -> Collection<Int>,
     ) {
-        fun describe(): String = "${'$'}{worldName(1)} ${'$'}{materialIds().size}"
+        fun describe(): String = "${worldName(1)} ${materialIds().size}"
     }
 
     class Host {
@@ -130,7 +130,7 @@ private val POSITIVE_CASES = """
     }
 """.trimIndent()
 
-private val NEGATIVE_CASES = """
+private val NEGATIVE_CASES = $$"""
     package demo
 
     import java.time.Instant
@@ -139,7 +139,7 @@ private val NEGATIVE_CASES = """
     class Item(val name: String) {
         fun ok(): Boolean = name.isNotEmpty()
         fun consume(other: Helper): String = name + other.tag
-        fun render(text: String): String = "${'$'}name:${'$'}text"
+        fun render(text: String): String = "$name:$text"
 
         companion object {
             fun one(): Int = 1
@@ -159,7 +159,7 @@ private val NEGATIVE_CASES = """
         private val a: () -> String,
         private val b: () -> String,
     ) {
-        fun run() = "${'$'}{a()}:${'$'}{b()}"
+        fun run() = "${a()}:${b()}"
     }
 
     class ClockUser(
@@ -167,7 +167,7 @@ private val NEGATIVE_CASES = """
         private val ns: () -> Long,
         private val now: () -> Instant,
     ) {
-        fun run() = "${'$'}{ms()}:${'$'}{ns()}:${'$'}{now()}"
+        fun run() = "${ms()}:${ns()}:${now()}"
     }
 
     class CompanionUser(
@@ -188,7 +188,7 @@ private val NEGATIVE_CASES = """
         private val a: () -> Boolean?,
         private val b: () -> Boolean?,
     ) {
-        fun run() = "${'$'}{a()}:${'$'}{b()}"
+        fun run() = "${a()}:${b()}"
     }
 
     class PureActionHolder(

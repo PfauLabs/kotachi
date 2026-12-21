@@ -42,7 +42,10 @@ internal enum class ColorMode(val cliName: String) {
 }
 
 fun main(args: Array<String>) {
+    @Suppress("MissingUseCall") // wraps process stdout; closing would close fd 1
     val stdout = PrintStream(FileOutputStream(FileDescriptor.out), true, Charsets.UTF_8)
+
+    @Suppress("MissingUseCall") // wraps process stderr; closing would close fd 2
     val stderr = PrintStream(FileOutputStream(FileDescriptor.err), true, Charsets.UTF_8)
     val code = guarded(stderr) { run(args.toList(), stdout, stderr) }
     stdout.flush()

@@ -87,4 +87,7 @@ internal fun writeFile(root: Path, rel: String, content: String) {
     file.writeText(content)
 }
 
-internal fun silentProgress(): Progress = Progress(false, PrintStream(OutputStream.nullOutputStream()))
+@Suppress("MissingUseCall") // process-wide null sink for silent test Progress
+private val NULL_PRINT_STREAM = PrintStream(OutputStream.nullOutputStream())
+
+internal fun silentProgress(): Progress = Progress(false, NULL_PRINT_STREAM)

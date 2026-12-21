@@ -13,6 +13,7 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaVariableSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
+import org.jetbrains.kotlin.analysis.api.types.KaStarTypeProjection
 import org.jetbrains.kotlin.analysis.api.types.KaTypeArgumentWithVariance
 import org.jetbrains.kotlin.analysis.api.types.KaTypeProjection
 import org.jetbrains.kotlin.idea.references.KtReference
@@ -199,7 +200,7 @@ internal class ReferencePass(
 
     private fun KaSession.projection(projection: KaTypeProjection): String = when (projection) {
         is KaTypeArgumentWithVariance -> renderType(projection.type)
-        else -> "*"
+        is KaStarTypeProjection -> "*"
     }
 
     private fun KaSession.reference(
