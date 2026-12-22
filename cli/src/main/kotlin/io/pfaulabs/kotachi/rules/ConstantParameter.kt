@@ -24,7 +24,7 @@ internal object ConstantParameter : Rule {
     private const val MAX_SHOWN_CALLS = 4
 
     private class Candidate(val decl: Decl, val calls: List<Ref>) {
-        /** Parameters whose arguments the facts hold; of these, those with a [Param.branch] are reported. */
+        /** Parameters whose arguments the facts hold; of these, those with a `branch` are reported. */
         val slots: List<Int> = decl.params.indices.filter { index ->
             (val type, val nullable, val isVararg, val branch) = decl.params[index]
             !isVararg && (branch != null || nullable || type == "kotlin.Boolean")
@@ -95,7 +95,7 @@ internal object ConstantParameter : Rule {
 
     private fun finding(program: Program, candidate: Candidate, index: Int, value: String, branch: Pos): Finding {
         val decl = candidate.decl
-        val param = decl.params[index]
+        (val paramName = name, val pos) = decl.params[index]
         val name = program.displayName(decl)
         val shown = value.substringAfterLast('.')
         val omitted = candidate.calls.count { call -> call.args.none { it.param == index } }
@@ -110,14 +110,14 @@ internal object ConstantParameter : Rule {
         val positions = listed(candidate.calls.map { it.pos }.sorted().map { it.toString() }, MAX_SHOWN_CALLS)
         return Finding(
             rule = meta,
-            key = "${decl.key}#${param.name}",
-            message = "`${param.name}` of `$name` is `$shown` at every call",
-            pos = param.pos,
+            key = "${decl.key}#$paramName",
+            message = "`$paramName` of `$name` is `$shown` at every call",
+            pos = pos,
             evidence = listOf(
                 "$counted, $how: $positions",
                 "`$name` branches on it at $branch, so the other side never runs",
             ),
-            fix = "remove `${param.name}` and the branch for any other value, " +
+            fix = "remove `$paramName` and the branch for any other value, " +
                 "or pass the value that branch was written for",
             legitIf = "callers kotachi cannot see (Java, reflection, another build) pass another value; " +
                 "then say so with `// kotachi-ignore[constant-parameter]: <who passes it>`",
