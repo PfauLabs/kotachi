@@ -59,11 +59,11 @@ private fun Program.subtypesOf(type: Decl): List<Decl> = subtypes[type.key].orEm
 /** Project classes by the project types they extend or implement. */
 internal fun Program.findSubtypes(): Map<String, Set<String>> {
     val index = TreeMap<String, TreeSet<String>>()
-    for (decl in decls.values) {
-        for (supertype in decl.supertypes) {
+    for ((val declKey = key, val supertypes) in decls.values) {
+        for (supertype in supertypes) {
             val key = supertype.rawTypeFqName()
             if (key in decls) {
-                index.getOrPut(key) { TreeSet() }.add(decl.key)
+                index.getOrPut(key) { TreeSet() }.add(declKey)
             }
         }
     }

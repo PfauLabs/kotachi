@@ -107,8 +107,8 @@ internal object UnreadProperty : Rule {
     private fun isFilledIn(decl: Decl, owner: Decl, constructions: List<Ref>): Boolean {
         val index = owner.params.indexOfFirst { it.name == decl.name }
         val hasDefault = owner.params.getOrNull(index)?.hasDefault == true
-        return !hasDefault || constructions.any { ref ->
-            ref.kind != RefKind.CALL || ref.args.any { it.param == index }
+        return !hasDefault || constructions.any { (val kind, val args) ->
+            kind != RefKind.CALL || args.any { it.param == index }
         }
     }
 

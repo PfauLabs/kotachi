@@ -4,7 +4,6 @@ import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import com.intellij.psi.PsiWhiteSpace
-import org.jetbrains.kotlin.kdoc.psi.api.KDoc
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtNamedFunction
@@ -52,7 +51,7 @@ internal class BodyDigester {
         object : PsiRecursiveElementWalkingVisitor() {
             override fun visitElement(element: PsiElement) {
                 when {
-                    element is PsiWhiteSpace || element is PsiComment || element is KDoc -> return
+                    element is PsiWhiteSpace || element is PsiComment -> return
                     element.firstChild == null -> tokens += tokenOf(element, key, locals)
                     else -> super.visitElement(element)
                 }

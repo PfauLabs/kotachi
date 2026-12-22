@@ -15,17 +15,17 @@ internal fun hostTypesByUnit(model: ProjectModel, decls: Collection<Decl>): Map<
     }
 
     val extended = TreeMap<String, TreeSet<String>>()
-    for (decl in decls) {
-        for (raw in decl.supertypes) {
+    for ((val unit, val supertypes) in decls) {
+        for (raw in supertypes) {
             if (raw.startsWith(EXT_PREFIX)) {
-                extended.getOrPut(decl.unit) { TreeSet() } += raw.removePrefix(EXT_PREFIX).substringBefore('<')
+                extended.getOrPut(unit) { TreeSet() } += raw.removePrefix(EXT_PREFIX).substringBefore('<')
             }
         }
     }
 
-    return hosted.associate { unit ->
-        val types = extended[unit.id].orEmpty()
-        unit.id to unit.hostClasspath.flatMap { typesIn(Path.of(it), types) }.toSortedSet().toList()
+    return hosted.associate { (val id, val hostClasspath) ->
+        val types = extended[id].orEmpty()
+        id to hostClasspath.flatMap { typesIn(Path.of(it), types) }.toSortedSet().toList()
     }
 }
 

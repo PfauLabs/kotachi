@@ -46,11 +46,11 @@ internal object UnproducedVariant : Rule {
         if (decl.kind == DeclKind.CLASS) ref.kind in CONSTRUCTIONS else "matched" !in ref.flags
 
     private fun isCandidate(program: Program, decl: Decl): Boolean {
-        val type = producedType(program, decl) ?: return false
-        val producible = !decl.isAbstract && decl.modality != "sealed" && type.flags.none { it in FIXED_FLAGS }
+        (val key, val flags) = producedType(program, decl) ?: return false
+        val producible = !decl.isAbstract && decl.modality != "sealed" && flags.none { it in FIXED_FLAGS }
         return producible &&
-            type.key in program.productionLive &&
-            type.key !in program.materializedTypes &&
+            key in program.productionLive &&
+            key !in program.materializedTypes &&
             program.isProduction(decl) &&
             !program.isOutsideApi(decl) &&
             !isNamedOutside(program, decl)

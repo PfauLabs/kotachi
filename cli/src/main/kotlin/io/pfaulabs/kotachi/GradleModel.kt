@@ -482,7 +482,7 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
  * (an `api` dependency, or a `compileOnly` one whose classes they ship in their own jar), transitively.
  */
 private fun publishedProjects(projects: List<RawProject>): Set<String> {
-    val exposed = projects.associate { it.projectPath to it.exposes }
+    val exposed = projects.associate { (val projectPath, val exposes) -> projectPath to exposes }
     val found = TreeSet<String>()
     val pending = ArrayDeque(projects.filter { p -> p.units.any { it.isLibrary } }.map { it.projectPath })
     while (pending.isNotEmpty()) {

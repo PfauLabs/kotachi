@@ -44,7 +44,10 @@ internal fun Program.handsOverType(decl: Decl, ref: Ref): Boolean = when (ref.ki
  */
 private fun Program.looksIntoTypes(callee: String): Boolean {
     val declared = decls[callee] ?: return !PLAIN_GENERIC_CALLS.matches(callee)
-    val handsOn = outgoing[callee].orEmpty().any { it.kind == RefKind.CALL && !STANDARD_CALLS.matches(it.to) }
+    val handsOn = outgoing[callee].orEmpty().any { (val kind, val to) ->
+        kind == RefKind.CALL && !STANDARD_CALLS.matches(to)
+    }
+
     return "reads-type-argument" in declared.flags || ("inline" in declared.flags && handsOn)
 }
 

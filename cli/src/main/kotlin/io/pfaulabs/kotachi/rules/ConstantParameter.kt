@@ -24,10 +24,10 @@ internal object ConstantParameter : Rule {
     private const val MAX_SHOWN_CALLS = 4
 
     private class Candidate(val decl: Decl, val calls: List<Ref>) {
-        /** Parameters whose arguments the facts hold; of these, those with a [branch] are reported. */
+        /** Parameters whose arguments the facts hold; of these, those with a [Param.branch] are reported. */
         val slots: List<Int> = decl.params.indices.filter { index ->
-            val param = decl.params[index]
-            !param.isVararg && (param.branch != null || param.nullable || param.type == "kotlin.Boolean")
+            (val type, val nullable, val isVararg, val branch) = decl.params[index]
+            !isVararg && (branch != null || nullable || type == "kotlin.Boolean")
         }
     }
 
@@ -77,12 +77,11 @@ internal object ConstantParameter : Rule {
 
     private fun valueAtEveryCall(candidate: Candidate, index: Int, constants: Map<Slot, String>): String? {
         // A recursive call that passes the parameter on as it is adds no value.
-        val telling = candidate.calls.filterNot { call ->
-            call.from == candidate.decl.key && call.args.any { it.param == index && it.forwards == index }
+        val telling = candidate.calls.filterNot { (val from, val args) ->
+            from == candidate.decl.key && args.any { (val param, val forwards) -> param == index && forwards == index }
         }
-        val values = telling.map { call ->
-            val arg = call.args.firstOrNull { it.param == index }
-            val from = call.from
+        val values = telling.map { (val from, val args) ->
+            val arg = args.firstOrNull { it.param == index }
             val forwards = arg?.forwards
             when {
                 arg == null -> candidate.decl.params[index].defaultConstant
@@ -95,7 +94,8 @@ internal object ConstantParameter : Rule {
     }
 
     private fun finding(program: Program, candidate: Candidate, index: Int, value: String, branch: Pos): Finding {
-        val (decl, param) = candidate.decl to candidate.decl.params[index]
+        val decl = candidate.decl
+        val param = decl.params[index]
         val name = program.displayName(decl)
         val shown = value.substringAfterLast('.')
         val omitted = candidate.calls.count { call -> call.args.none { it.param == index } }

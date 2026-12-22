@@ -66,22 +66,22 @@ private fun KaSession.selectsBranch(name: KtNameReferenceExpression): Boolean {
     var current: PsiElement = name
     while (true) {
         val parent = current.parent
-        current = when {
-            parent is KtParenthesizedExpression -> parent
+        current = when (parent) {
+            is KtParenthesizedExpression -> parent
 
-            parent is KtPrefixExpression && parent.operationToken == KtTokens.EXCL -> parent
+            is KtPrefixExpression if parent.operationToken == KtTokens.EXCL -> parent
 
-            parent is KtDotQualifiedExpression && isEmptinessCheck(parent, current) -> parent
+            is KtDotQualifiedExpression if isEmptinessCheck(parent, current) -> parent
 
-            parent is KtSafeQualifiedExpression -> return parent.receiverExpression == current
+            is KtSafeQualifiedExpression -> return parent.receiverExpression == current
 
-            parent is KtWhenExpression -> return parent.subjectExpression == current
+            is KtWhenExpression -> return parent.subjectExpression == current
 
             // `when { bold -> ... }`; in `when (x) { bold -> ... }` the subject selects the branch too.
-            parent is KtWhenConditionWithExpression ->
+            is KtWhenConditionWithExpression ->
                 return parent.getStrictParentOfType<KtWhenExpression>()?.subjectExpression == null
 
-            parent is KtBinaryExpression -> return branchesByOperator(parent, current)
+            is KtBinaryExpression -> return branchesByOperator(parent, current)
 
             else -> return parent.node.elementType == KtNodeTypes.CONDITION
         }

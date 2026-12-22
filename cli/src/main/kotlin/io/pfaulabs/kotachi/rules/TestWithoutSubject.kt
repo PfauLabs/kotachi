@@ -88,8 +88,8 @@ internal object TestWithoutSubject : Rule {
         hasProductionToTest(program, decl.unit)
 
     private fun hasProductionToTest(program: Program, unitId: String): Boolean {
-        val unit = program.units[unitId] ?: return false
-        return (unit.dependencies + unit.friends).any { program.units[it]?.isTest == false }
+        (val dependencies, val friends) = program.units[unitId] ?: return false
+        return (dependencies + friends).any { program.units[it]?.isTest == false }
     }
 
     private fun reachesOnlyItself(program: Program, test: Decl): Boolean {
@@ -146,7 +146,7 @@ internal object TestWithoutSubject : Rule {
         val name = program.parentOf(first)?.name ?: first.pos.file.substringAfterLast('/')
         val count = if (tests.size == total) "none of the ${plural(total, "test")}" else "${tests.size} of $total tests"
         val verb = if (tests.size == total) "reaches" else "never reach"
-        val shown = listed(tests.map { "`${it.name}` at ${it.pos}" }, MAX_SHOWN_TESTS)
+        val shown = listed(tests.map { (val testName = name, val pos) -> "`$testName` at $pos" }, MAX_SHOWN_TESTS)
         return Finding(
             rule = meta,
             key = owner,
