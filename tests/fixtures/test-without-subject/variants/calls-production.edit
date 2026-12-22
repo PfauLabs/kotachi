@@ -1,0 +1,7 @@
+The helper calls production code.
+
+--- src/test/kotlin/demo/PrefixTest.kt
+        val at = text.lastIndexOf('@')
+        return if (at < 0) null else text.substring(at + 1)
++++
+        return prefixOf(text)

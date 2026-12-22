@@ -1,0 +1,6 @@
+Production code returns the entry.
+
+--- src/main/kotlin/demo/Status.kt
+if (host.isEmpty()) Status.FAILED
++++
+if (host.isBlank()) Status.SKIPPED else if (host.isEmpty()) Status.FAILED

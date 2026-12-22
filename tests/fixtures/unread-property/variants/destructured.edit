@@ -1,0 +1,7 @@
+Destructuring reads the properties it names.
+
+--- src/main/kotlin/demo/Main.kt
+    println("${report.files} files")
++++
+    val [files, skipped] = report
+    println("$files files, skipped ${skipped.size}")

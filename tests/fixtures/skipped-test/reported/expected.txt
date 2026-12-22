@@ -1,0 +1,19 @@
+error[skipped-test]: JUnit never runs `ParseTest.parsesZero`: it is private
+  --> src/test/kotlin/demo/ParseTest.kt:17:17
+   |
+17 |     private fun parsesZero() {
+   |                 ^^^^^^^^^^
+   = evidence: JUnit Jupiter passes over private `@Test` methods and those that do not return `void`
+   = fix: remove `private`
+   = legit if: another engine runs it; then say so with `// kotachi-ignore[skipped-test]: <which engine>`
+
+error[skipped-test]: JUnit never runs `ParseTest.rejectsText`: it returns `NumberFormatException`
+  --> src/test/kotlin/demo/ParseTest.kt:13:9
+   |
+13 |     fun rejectsText() = assertThrows<NumberFormatException> { parse("x") }
+   |         ^^^^^^^^^^^
+   = evidence: JUnit Jupiter passes over private `@Test` methods and those that do not return `void`
+   = fix: declare the result type `: Unit` or use a block body
+   = legit if: another engine runs it; then say so with `// kotachi-ignore[skipped-test]: <which engine>`
+
+2 findings in 1 file

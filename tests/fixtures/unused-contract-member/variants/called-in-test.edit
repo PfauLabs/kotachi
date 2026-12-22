@@ -1,0 +1,7 @@
+A test calls it through the interface.
+
+--- src/test/kotlin/demo/StoreTest.kt
+        store.save("a")
++++
+        store.save("a")
+        store.flush()

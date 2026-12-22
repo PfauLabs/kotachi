@@ -30,6 +30,7 @@ internal data class CachedUnit(
     val refs: List<Ref>,
     val suppressions: List<Suppression>,
     val stubs: List<Stub>,
+    val valueUses: List<ValueUse> = emptyList(),
     val externalRefs: ExternalRefs = ExternalRefs(),
     val warnings: List<NullWarning>,
     val neutralErrors: Int,
@@ -117,6 +118,7 @@ internal fun mergeCachedUnits(
     val refs = TreeSet<Ref>()
     val suppressions = TreeMap<String, Suppression>()
     val stubs = TreeMap<String, Stub>()
+    val valueUses = ArrayList<ValueUse>()
     val unitRefs = ArrayList<ExternalRefs>()
     val warnings = ArrayList<NullWarning>()
     val notes = ArrayList<String>()
@@ -131,6 +133,7 @@ internal fun mergeCachedUnits(
         refs += cached.refs
         cached.suppressions.forEach { suppressions[it.id] = it }
         cached.stubs.forEach { stubs[it.decl] = it }
+        valueUses += cached.valueUses
         unitRefs += cached.externalRefs
         warnings += cached.warnings
         notes += cached.notes
@@ -149,13 +152,14 @@ internal fun mergeCachedUnits(
     warnings.sortWith(compareBy({ it.pos }, { it.factory }))
     val facts = ProgramFacts(
         formatVersion = FACTS_FORMAT_VERSION,
-        units = unitFactsOf(model),
+        units = unitFactsOf(model, decls.values),
         files = files.values.toList(),
         decls = decls.values.toList(),
         refs = refs.toList(),
         suppressions = suppressions.values.toList(),
         externalRefs = mergeExternalRefs(unitRefs),
         stubs = stubs.values.toList(),
+        valueUses = valueUses.sortedWith(compareBy({ it.type }, { it.kind }, { it.unit })),
     )
 
     return ExtractionResult.Ok(facts, notes.distinct(), warnings)
@@ -233,6 +237,7 @@ internal fun buildDirtyUnits(
             refs = refsByUnitId[unitId].orEmpty(),
             suppressions = suppressionsByUnitId[unitId].orEmpty(),
             stubs = stubsByUnitId[unitId].orEmpty(),
+            valueUses = walker.valueUses.ofUnit(unitId),
             externalRefs = scanUnitExternalRefs(walker.sourceIndex.root, unit, stringNamesByUnit[unitId].orEmpty()),
             warnings = diagnostics.warningsByUnit[unitId].orEmpty(),
             neutralErrors = diagnostics.neutralByUnit[unitId] ?: 0,
@@ -242,9 +247,12 @@ internal fun buildDirtyUnits(
     }
 }
 
-private fun unitFactsOf(model: ProjectModel): List<UnitFacts> = model.units.sortedBy { it.id }.map(::toUnitFacts)
+private fun unitFactsOf(model: ProjectModel, decls: Collection<Decl>): List<UnitFacts> {
+    val hostTypes = hostTypesByUnit(model, decls)
+    return model.units.sortedBy { it.id }.map { toUnitFacts(it, hostTypes[it.id].orEmpty()) }
+}
 
-private fun toUnitFacts(unit: UnitModel): UnitFacts {
+private fun toUnitFacts(unit: UnitModel, hostTypes: List<String>): UnitFacts {
     val libraries = unit.classpath.map { path -> path.substringAfterLast('/').substringAfterLast('\\') }
     return UnitFacts(
         id = unit.id,
@@ -255,6 +263,7 @@ private fun toUnitFacts(unit: UnitModel): UnitFacts {
         mainClasses = unit.mainClasses.sorted(),
         libraries = libraries.sorted(),
         externalArtifacts = unit.externalArtifacts.sorted(),
+        hostTypes = hostTypes,
         dependencies = unit.dependencies.sorted(),
         friends = unit.friends.sorted(),
     )

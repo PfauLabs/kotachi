@@ -1,0 +1,20 @@
+A base class that prints its `E` prints every class that may stand for it.
+
+--- src/main/kotlin/demo/Report.kt
+data class Report(val files: Int, val skipped: List<String>, val checked: Int)
++++
+interface Event
+
+abstract class Sender<E : Event> {
+    fun send(event: E) = println("sent $event")
+}
+
+object Reports : Sender<Report>()
+
+data class Report(val files: Int, val skipped: List<String>, val checked: Int) : Event
+
+--- src/main/kotlin/demo/Main.kt
+    println("${report.files} files")
++++
+    println("${report.files} files")
+    Reports.send(report)

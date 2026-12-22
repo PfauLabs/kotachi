@@ -4,7 +4,6 @@ import io.pfaulabs.kotachi.semantic.Decl
 import io.pfaulabs.kotachi.semantic.DeclKind
 import io.pfaulabs.kotachi.semantic.RECEIVER_ARG
 import io.pfaulabs.kotachi.semantic.Ref
-import io.pfaulabs.kotachi.semantic.RefKind
 import java.util.TreeSet
 
 /**
@@ -26,9 +25,6 @@ internal object OverwideContract : Rule {
 
     private const val MAX_SHOWN_CALLS = 4
 
-    /** References that construct a class where kotachi cannot see the arguments. */
-    private val CLASS_ESCAPES = setOf(RefKind.SUPERTYPE, RefKind.DELEGATE)
-    private val FIXED_SIGNATURE_FLAGS = setOf("open", "expect", "actual", "external", "operator", "main")
     private val KOTLIN_PACKAGES = Regex("""\bkotlin\.(collections\.)?(?=[A-Z])""")
 
     private class Candidate(val decl: Decl, val calls: List<Ref>, val slots: List<Int>)
@@ -54,7 +50,7 @@ internal object OverwideContract : Rule {
                 continue
             }
 
-            val calls = callsOf(program, decl) ?: continue
+            val calls = program.allCalls(decl) ?: continue
             if (calls.none { !program.isTestRef(it) }) {
                 continue
             }
@@ -112,30 +108,6 @@ internal object OverwideContract : Rule {
         }
     }
 
-    /** The calls to [decl], or null if it is also reached some way that may pass null unseen. */
-    private fun callsOf(program: Program, decl: Decl): List<Ref>? {
-        val refs = program.incoming[decl.key].orEmpty().filter { program.isUse(it) }
-        val unseen = if (decl.kind == DeclKind.CLASS) {
-            // A class handed to a call as a type may be built by reflection.
-            program.handedToCallAsType(decl) || refs.any { it.kind in CLASS_ESCAPES }
-        } else {
-            // Passed around as a value, called from Java, or reached some way kotachi cannot see.
-            refs.any { it.kind != RefKind.CALL }
-        }
-
-        return if (unseen) null else refs.filter { it.kind == RefKind.CALL }
-    }
-
-    /** Not fixed by a supertype, nor open for overriders. */
-    private fun isSignatureOwn(program: Program, decl: Decl): Boolean {
-        if (decl.isOverride || decl.isAbstract || decl.flags.any { it in FIXED_SIGNATURE_FLAGS }) {
-            return false
-        }
-
-        return program.overriders[decl.key].orEmpty().isEmpty() &&
-            program.parentOf(decl)?.kind != DeclKind.INTERFACE
-    }
-
     private fun isCandidate(program: Program, decl: Decl): Boolean {
         val function = decl.kind == DeclKind.FUN
         val construction = decl.kind == DeclKind.CLASS && decl.modality == "final" && "data" !in decl.flags
@@ -147,23 +119,7 @@ internal object OverwideContract : Rule {
             return false
         }
 
-        if (!program.isProduction(decl) || program.isOutsideApi(decl)) {
-            return false
-        }
-
-        if (!isSignatureOwn(program, decl)) {
-            return false
-        }
-
-        // A framework may call or construct it, or fill its constructor properties.
-        val properties = program.childDecls(decl.key).filter { it.isCtorProperty }
-        if (program.hasFrameworkAnnotation(decl) || properties.any { program.hasFrameworkAnnotation(it) }) {
-            return false
-        }
-
-        // Java code may call it with null; kotachi does not resolve Java call sites.
-        val unseenFromJava = decl.isPrivate || decl.name !in program.javaIdentifiersFor(decl.unit)
-        return !program.isBytecodeReferenced(decl) && unseenFromJava
+        return program.ownsSignature(decl)
     }
 
     private fun finding(program: Program, decl: Decl, slot: Int, calls: List<Ref>): Finding {

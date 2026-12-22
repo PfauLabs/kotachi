@@ -1,0 +1,17 @@
+An override has to exist where it is.
+
+--- src/main/kotlin/demo/Table.kt
+class Table {
++++
+interface Padder {
+    fun pad(row: String, by: String): String
+}
+
+class Table : Padder {
+
+--- src/main/kotlin/demo/Table.kt
+    fun pad(row: String, by: String): String {
+        val
++++
+    override fun pad(row: String, by: String): String {
+        val

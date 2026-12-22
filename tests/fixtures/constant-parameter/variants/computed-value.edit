@@ -1,0 +1,6 @@
+A computed value may be either.
+
+--- src/main/kotlin/demo/Main.kt
+println(render("b", bold = false))
++++
+println(render("b", bold = "b".isEmpty()))

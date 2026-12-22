@@ -1,0 +1,7 @@
+A type handed to a decoder is built by it.
+
+--- src/main/kotlin/demo/Main.kt
+println(show(load(1)))
++++
+println(show(load(1)))
+    println(Page::class.java.name)

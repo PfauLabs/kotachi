@@ -1,0 +1,19 @@
+A typed lookup in a map only finds what was put there.
+
+--- src/main/kotlin/demo/Main.kt
+    println(show(load(1)))
++++
+    println(show(load(1)))
+    println(find<Kind>(mapOf("k" to Kind.A), "k"))
+
+--- src/main/kotlin/demo/Main.kt
+println(label(Kind.valueOf("A")))
++++
+println(label(Kind.A))
+
+--- src/main/kotlin/demo/Status.kt
+fun probe(
++++
+inline fun <reified T : Any> find(values: Map<String, Any>, key: String): T? = values[key] as? T
+
+fun probe(

@@ -1,0 +1,9 @@
+Without the call through `Shape`, its member serves nobody.
+
+--- src/main/kotlin/demo/Main.kt
+    val shape: Shape = Square()
+    println(shape.area())
++++
+    val shape: Shape = Square()
+    println(shape)
+    println(Square().area())

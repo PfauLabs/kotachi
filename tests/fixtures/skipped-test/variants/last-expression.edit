@@ -1,0 +1,6 @@
+The last expression of the block decides.
+
+--- src/test/kotlin/demo/ParseTest.kt
+fun parses() = assertEquals(1, parse("1"))
++++
+fun parses() = run { parse("1") }

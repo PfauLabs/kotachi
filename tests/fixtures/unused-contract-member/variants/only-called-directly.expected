@@ -1,0 +1,1 @@
++ warning[unused-contract-member]: nothing uses `Shape.area` through `Shape`

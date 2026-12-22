@@ -1,0 +1,7 @@
+Code that takes any value may look into it: a serializer, a logger.
+
+--- src/main/kotlin/demo/Main.kt
+    println("${report.files} files")
++++
+    println("${report.files} files")
+    println(report)

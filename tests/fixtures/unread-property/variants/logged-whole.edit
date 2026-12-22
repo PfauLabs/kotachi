@@ -1,0 +1,6 @@
+`toString()` reads every property.
+
+--- src/main/kotlin/demo/Main.kt
+    println("${report.files} files")
++++
+    println("${report.files} files in $report")

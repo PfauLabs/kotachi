@@ -1,0 +1,11 @@
+`!flag` branches as the flag does.
+
+--- src/main/kotlin/demo/Render.kt
+= if (strict) text else text.lowercase()
++++
+= if (!strict) text.lowercase() else text
+
+--- src/main/kotlin/demo/Main.kt
+println(pick("p", strict = false))
++++
+println(pick("p", strict = true))

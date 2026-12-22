@@ -1,0 +1,6 @@
+A production read of the property.
+
+--- src/main/kotlin/demo/Main.kt
+    println("${report.files} files")
++++
+    println("${report.files} files, skipped ${report.skipped.size}")

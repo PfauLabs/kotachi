@@ -1,0 +1,6 @@
+Production code builds the class.
+
+--- src/main/kotlin/demo/Status.kt
+fun load(id: Int): Page = Full(id)
++++
+fun load(id: Int): Page = if (id < 0) Stale(id) else Full(id)

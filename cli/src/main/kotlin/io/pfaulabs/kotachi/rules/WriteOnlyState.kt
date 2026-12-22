@@ -3,7 +3,6 @@ package io.pfaulabs.kotachi.rules
 import io.pfaulabs.kotachi.semantic.Decl
 import io.pfaulabs.kotachi.semantic.DeclKind
 import io.pfaulabs.kotachi.semantic.Ref
-import java.util.TreeSet
 
 /**
  * A `var` the program assigns and never reads, tests included: every assignment is dead work,
@@ -33,7 +32,7 @@ internal object WriteOnlyState : Rule {
     )
 
     override fun check(program: Program): List<Finding> {
-        val payloadTypes = collectReflectivePayloadTypes(program)
+        val payloadTypes = program.payloadTypes
         val findings = ArrayList<Finding>()
         for (decl in program.decls.values) {
             if (!isCandidate(program, decl, payloadTypes)) {
@@ -126,66 +125,6 @@ internal object WriteOnlyState : Rule {
                             program.hasAnyAnnotation(owner, roots.entryAnnotations())
                         )
                     )
-        }
-    }
-
-    private fun collectReflectivePayloadTypes(program: Program): Set<String> {
-        val payloadAnnos = program.models.reflection().payloadParamAnnotations()
-        if (payloadAnnos.isEmpty()) {
-            return emptySet()
-        }
-
-        val payloadTypes = TreeSet<String>()
-        val queue = ArrayDeque<String>()
-        for (decl in program.decls.values) {
-            for ((val type, val annotationUses) in decl.params) {
-                if (annotationUses.any { program.annotationMatches(it) { fq -> fq in payloadAnnos } }) {
-                    enqueueTypeNames(program, type, payloadTypes, queue)
-                }
-            }
-        }
-
-        while (queue.isNotEmpty()) {
-            expandPayloadType(program, queue.removeFirst(), payloadTypes, queue)
-        }
-
-        return payloadTypes
-    }
-
-    private fun enqueueTypeNames(
-        program: Program,
-        rawType: String?,
-        payloadTypes: MutableSet<String>,
-        queue: ArrayDeque<String>,
-    ) {
-        for (match in TYPE_NAME.findAll(rawType ?: return)) {
-            val fq = match.value
-            if (fq in program.declsByFqName && payloadTypes.add(fq)) {
-                queue.addLast(fq)
-            }
-        }
-    }
-
-    private fun expandPayloadType(
-        program: Program,
-        fq: String,
-        payloadTypes: MutableSet<String>,
-        queue: ArrayDeque<String>,
-    ) {
-        for (typeDecl in program.declsByFqName[fq].orEmpty()) {
-            if (!typeDecl.isType) {
-                continue
-            }
-
-            for (supFq in program.supertypeFqNames(typeDecl)) {
-                if (supFq in program.declsByFqName && payloadTypes.add(supFq)) {
-                    queue.addLast(supFq)
-                }
-            }
-
-            program.childDecls(typeDecl.key)
-                .filter { it.kind == DeclKind.PROPERTY }
-                .forEach { enqueueTypeNames(program, it.returnType, payloadTypes, queue) }
         }
     }
 

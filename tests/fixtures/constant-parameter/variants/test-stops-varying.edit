@@ -1,0 +1,6 @@
+Without the test that passes `true`, the flag has one value.
+
+--- src/test/kotlin/demo/RenderTest.kt
+        assertEquals("rr", retry("r", again = true))
++++
+        assertEquals("r", retry("r"))

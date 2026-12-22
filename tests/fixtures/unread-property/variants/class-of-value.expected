@@ -1,0 +1,1 @@
++ warning[unread-property]: production code fills in `Shown.note` but never reads it

@@ -1,0 +1,7 @@
+A function used as a value is called with arguments kotachi does not see.
+
+--- src/main/kotlin/demo/Main.kt
+println(render("b", bold = false))
++++
+println(render("b", bold = false))
+    println(listOf("c").zip(listOf(true), ::render))

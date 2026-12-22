@@ -1,0 +1,2 @@
+- warning[unread-property]: production code fills in `Report.checked` but never reads it
+- warning[unread-property]: production code fills in `Report.skipped` but never reads it

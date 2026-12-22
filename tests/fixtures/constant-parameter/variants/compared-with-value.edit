@@ -1,0 +1,6 @@
+Compared with a value that varies, the parameter leaves both sides of the branch open.
+
+--- src/main/kotlin/demo/Render.kt
+fun render(text: String, bold: Boolean): String = if (bold) "<b>$text</b>" else text
++++
+fun render(text: String, bold: Boolean): String = if (text.isEmpty() == bold) "<b>$text</b>" else text

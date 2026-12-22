@@ -1,0 +1,3 @@
+- warning[unused-contract-member]: nothing uses `Store.flush` through `Store`
+- warning[unused-contract-member]: nothing uses `Store.size` through `Store`
++ warning[unused-contract-member]: nothing uses any member of `Store` through `Store`

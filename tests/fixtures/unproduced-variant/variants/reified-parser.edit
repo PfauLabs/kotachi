@@ -1,0 +1,14 @@
+A function that looks into its type argument may produce every entry.
+
+--- src/main/kotlin/demo/Main.kt
+    println(describe(probe("host")))
++++
+    println(describe(probe("host")))
+    println(parse<Status>("DONE"))
+
+--- src/main/kotlin/demo/Status.kt
+fun probe(
++++
+inline fun <reified T : Any> parse(name: String): T? = T::class.java.enumConstants.firstOrNull { it.toString() == name }
+
+fun probe(

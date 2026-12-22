@@ -1,0 +1,17 @@
+Asking a value for its class reads none of its properties: the new `Shown.note` is reported.
+
+--- src/main/kotlin/demo/Report.kt
+data class Point(
++++
+data class Shown(val title: String, val note: String)
+
+fun key(of: () -> Any) = println(of())
+
+data class Point(
+--- src/main/kotlin/demo/Main.kt
+    println("${report.files} files")
++++
+    println("${report.files} files")
+    val shown = Shown("t", "n")
+    key { shown::class }
+    println(shown.title)

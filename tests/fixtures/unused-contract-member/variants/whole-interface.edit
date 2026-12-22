@@ -1,0 +1,13 @@
+An interface none of whose members is used through it is reported once.
+
+--- src/main/kotlin/demo/Main.kt
+    val store: Store = DiskStore()
+    store.save("a")
++++
+    val store = DiskStore()
+    store.save("a")
+
+--- src/test/kotlin/demo/StoreTest.kt
+        val store: Store = FakeStore()
++++
+        val store = FakeStore()

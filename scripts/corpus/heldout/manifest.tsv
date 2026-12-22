@@ -1,0 +1,31 @@
+name	url	commit	analyzed	note
+shamash	https://github.com/aalsanie/shamash	6df325447a592d15b440e3202c7992d71ed930a5	yes	
+AceJump	https://github.com/acejump/AceJump	cf4bb8b9ae01ffc04fb380d024050a9be38a0899	yes	
+ai-commits-intellij-plugin	https://github.com/Blarc/ai-commits-intellij-plugin	e3563fc5e0331caa196700520e31a274bef46581	yes	
+BurpMCP-Ultra	https://github.com/Cy-S3c/BurpMCP-Ultra	0f1b9afdc079a5b853c2671fe655c0886d74df71	yes	
+android-remote-control-mcp	https://github.com/danielealbano/android-remote-control-mcp	70a046b02b591d291de5b978008d3ea6bd37f5c4	yes	
+detekt-intellij-plugin	https://github.com/detekt/detekt-intellij-plugin	e334108be41e26b6cf0940d68fe0cb06a707ba19	yes	
+spring-plugin	https://github.com/explyt/spring-plugin	f2d441a2a9630b2aa18b7280e8b1f731b1d39d70	yes	
+fabrikt	https://github.com/fabrikt-io/fabrikt	45a610684f1c5cde29bfd99f1129c5ae7793bb89	no	needs its own code generator to run first
+pinboard-kotlin	https://github.com/fibelatti/pinboard-kotlin	23eb3b4c504c36fe8070ab78163ee1c2f456abd6	no	Android test fixtures used by `androidTest`
+Animite	https://github.com/imashnake0/Animite	16bedca4acc66c7f0acbb88b6792ac5ff2752866	no	generated Apollo test builders
+kotlin-compiler-server	https://github.com/JetBrains/kotlin-compiler-server	ec4fb496fa8dfc5aa0586dfac3bf0827fad79828	yes	
+task-orchestrator	https://github.com/jpicklyk/task-orchestrator	d3f272fb51ee700dc822a1a3f0798e77b600424a	yes	
+Lavalink	https://github.com/lavalink-devs/Lavalink	cb2b3b4ad3a302f2c0f511d5ec04788657e2d133	no	multiplatform common code with `@OptionalExpectation` annotations
+MyBrain	https://github.com/mhss1/MyBrain	36b27267989aedaaf9826b37215c0520adb8d76a	no	Android `R` classes in multiplatform modules
+bpmn-to-code	https://github.com/Miragon/bpmn-to-code	f7254441188a32be59220784e9d4ac9a2de56ed1	yes	
+kotlin-sdk	https://github.com/modelcontextprotocol/kotlin-sdk	59fa923f3c7dc77f1e7162a370fe4fe8f59562aa	yes	
+namastack-outbox	https://github.com/namastack/namastack-outbox	7dfb59c646957d1ca9befb5bf93a9084c14c76c1	yes	
+ktor-arrow-example	https://github.com/nomisRev/ktor-arrow-example	14e405b8ca96cff80758b81a48b1ba4422f189b6	yes	
+WeatherApp	https://github.com/odaridavid/WeatherApp	0e9641f3c9f0864b10d2038b5eb2ec3d364d9ee9	yes	
+debroid	https://github.com/PatilShreyas/debroid	b87f489bd02dcfb5c8c37fa2a4340847c9e48adb	yes	
+svg-to-compose	https://github.com/rafaeltonholo/svg-to-compose	53f46809a63f17dec692a7d9516ca050f9dc3150	no	multiplatform common code with `@OptionalExpectation` annotations
+kotlin-ktor-exposed-starter	https://github.com/raharrison/kotlin-ktor-exposed-starter	b3bbb1e8ad6cc750b8760fcebb661dd8d50638aa	yes	
+CoinWatch	https://github.com/shorthouse/CoinWatch	85579a10947a8c170ff8ed8b82b46123ee80e854	yes	
+burp-ai-agent	https://github.com/six2dez/burp-ai-agent	b1738c0ef310faee85c59df45827555a6345376a	yes	
+Rays-Android	https://github.com/SkyD666/Rays-Android	9bd92a3ff8c9b4073531fed5d01639456df9136e	yes	
+ktor-openapi-tools	https://github.com/SMILEY4/ktor-openapi-tools	2ac0b5ee649d4f4a8e7d74744224247f76696748	yes	
+kediatR	https://github.com/Trendyol/kediatR	5d54d7cc36baf65c82260f03b042e344d62f14b0	yes	
+vulnlog	https://github.com/vulnlog/vulnlog	8a110c0d8773f7d1512f312f71fb0f6cae0aee57	yes	
+and-code	https://github.com/yuga-hashimoto/and-code	efc45f72180ad6de1a6d23fa1a97375f6fb16e6e	yes	
+zally	https://github.com/zalando/zally	6846db565d5d7508754516b3aad7a25aa603a9f5	no	Gradle 8.0-rc-1 is older than kotachi supports

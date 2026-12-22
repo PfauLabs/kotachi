@@ -1,0 +1,9 @@
+Without the map nothing reads the key's properties.
+
+--- src/main/kotlin/demo/Main.kt
+    val cache = HashMap<CacheKey, String>()
+    cache[CacheKey("a", 1)] = "x"
+    println(cache.size)
++++
+    val keys = listOf(CacheKey("a", 1))
+    println(keys.size)

@@ -1,0 +1,34 @@
+warning[unread-property]: production code fills in `Level.weight` but never reads it
+  --> src/main/kotlin/demo/Report.kt:19:41
+   |
+19 | enum class Level(val label: String, val weight: Int) {
+   |                                         ^^^^^^
+   = evidence: `Level` is built by 3 production references: src/main/kotlin/demo/Main.kt:9:13, src/main/kotlin/demo/Report.kt:20:8, src/main/kotlin/demo/Report.kt:21:9
+   = evidence: nothing reads `Level.weight` by name, tests included
+   = evidence: production code does not log, serialize or compare values of the class, or use them as keys
+   = fix: read `weight` where it was meant to matter, or remove it and the code that computes it
+   = legit if: something kotachi cannot see reads it (reflection, a template, another build); then say so with `// kotachi-ignore[unread-property]: <who reads it>`
+
+warning[unread-property]: production code fills in `Report.checked` but never reads it
+ --> src/main/kotlin/demo/Report.kt:4:66
+  |
+4 | data class Report(val files: Int, val skipped: List<String>, val checked: Int)
+  |                                                                  ^^^^^^^
+   = evidence: `Report` is built by 1 production reference: src/main/kotlin/demo/Report.kt:8:12
+   = evidence: only tests read `Report.checked`: src/test/kotlin/demo/ReportTest.kt:9:55
+   = evidence: production code does not log, serialize or compare values of the class, or use them as keys
+   = fix: read `checked` where it was meant to matter, or remove it and the code that computes it
+   = legit if: something kotachi cannot see reads it (reflection, a template, another build); then say so with `// kotachi-ignore[unread-property]: <who reads it>`
+
+warning[unread-property]: production code fills in `Report.skipped` but never reads it
+ --> src/main/kotlin/demo/Report.kt:4:39
+  |
+4 | data class Report(val files: Int, val skipped: List<String>, val checked: Int)
+  |                                       ^^^^^^^
+   = evidence: `Report` is built by 1 production reference: src/main/kotlin/demo/Report.kt:8:12
+   = evidence: nothing reads `Report.skipped` by name, tests included
+   = evidence: production code does not log, serialize or compare values of the class, or use them as keys
+   = fix: read `skipped` where it was meant to matter, or remove it and the code that computes it
+   = legit if: something kotachi cannot see reads it (reflection, a template, another build); then say so with `// kotachi-ignore[unread-property]: <who reads it>`
+
+3 findings in 1 file

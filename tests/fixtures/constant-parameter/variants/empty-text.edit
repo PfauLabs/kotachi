@@ -1,0 +1,14 @@
+An empty text is a constant, and `isNotBlank` branches on it.
+
+--- src/main/kotlin/demo/Main.kt
+    println(retry("r"))
++++
+    println(retry("r"))
+    println(tag("t"))
+
+--- src/main/kotlin/demo/Render.kt
+fun pick(
++++
+fun tag(text: String, model: String = ""): String = if (model.isNotBlank()) text + model else text
+
+fun pick(

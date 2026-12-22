@@ -89,10 +89,17 @@ internal val RULES: List<Rule> = listOf(
     BlockingInAsync,
     SingleImplAbstraction,
     InjectedMethods,
+    UnusedContractMember,
+    ConstantParameter,
+    UnproducedVariant,
+    UnreadProperty,
+    SemanticClone,
     InertConfigField,
     FakeImplementation,
     WriteOnlyState,
     TimeInTest,
+    TestWithoutSubject,
+    SkippedTest,
     PackageCycle,
     LongFile,
     WideDirectory,
@@ -105,6 +112,16 @@ internal fun listed(items: List<String>, max: Int = 4): String {
 }
 
 internal fun plural(count: Int, noun: String): String = if (count == 1) "1 $noun" else "$count ${pluralNoun(noun)}"
+
+/** `1 call passes` and `2 calls pass`, for a [verb] in its plural form. */
+internal fun plural(count: Int, noun: String, verb: String): String {
+    val inflected = when {
+        count != 1 -> verb
+        verb.endsWith("ss") || verb.endsWith("o") -> verb + "es"
+        else -> verb + "s"
+    }
+    return "${plural(count, noun)} $inflected"
+}
 
 private fun pluralNoun(noun: String): String = when {
     noun.endsWith("y") && !noun.endsWith("ey") -> noun.dropLast(1) + "ies"

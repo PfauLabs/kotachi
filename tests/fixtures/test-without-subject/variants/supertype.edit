@@ -1,0 +1,10 @@
+A base class brings it in.
+
+--- src/test/kotlin/demo/PrefixTest.kt
+class PrefixTest {
++++
+abstract class Base {
+    val subject = prefixOf("@")
+}
+
+class PrefixTest : Base() {

@@ -105,6 +105,9 @@ tasks.test {
     jvmArgs("-Xss16m")
     // Snapshots are rewritten with KOTACHI_BLESS=1; the variable must reach the test JVM.
     providers.environmentVariable("KOTACHI_BLESS").orNull?.let { environment("KOTACHI_BLESS", it) }
+    // The user-level facts cache is keyed by FACTS_FORMAT_VERSION, not by the extractor's code: a test that read it
+    // could pass on facts from before the change under test.
+    environment("KOTACHI_NO_CACHE", "1")
     inputs.dir(isolated.rootProject.projectDirectory.dir("tests/fixtures"))
     inputs.dir(isolated.rootProject.projectDirectory.dir("tests/fix"))
     testLogging {

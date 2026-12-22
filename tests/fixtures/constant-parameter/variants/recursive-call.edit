@@ -1,0 +1,7 @@
+A recursive call may pass another value.
+
+--- src/main/kotlin/demo/Render.kt
+= if (bold) "<b>$text</b>" else text
++++
+=
+    if (bold) "<b>$text</b>" else if (text.length > 9) render(text.take(9), bold = true) else text

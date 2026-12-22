@@ -1,0 +1,17 @@
+`copy()` may pass another value.
+
+--- src/main/kotlin/demo/Main.kt
+    println(retry("r"))
++++
+    println(retry("r"))
+    println(Job(dry = false).run())
+    println(recall("q") { println(it) })
+
+--- src/main/kotlin/demo/Render.kt
+fun pick(
++++
+data class Job(private val dry: Boolean) {
+    fun run(): String = if (dry) "skipped" else "ran"
+}
+
+fun pick(

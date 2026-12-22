@@ -1,0 +1,21 @@
+warning[unused-contract-member]: nothing uses `Store.flush` through `Store`
+ --> src/main/kotlin/demo/Store.kt:7:9
+  |
+7 |     fun flush()
+  |         ^^^^^
+   = evidence: implemented by DiskStore, FakeStore; no code, tests included, uses it through `Store`
+   = evidence: nothing uses the implementations directly either
+   = fix: delete `Store.flush` and its implementations
+   = legit if: code kotachi cannot see uses it (reflection, a proxy, another build); then say so with `// kotachi-ignore[unused-contract-member]: <who uses it>`
+
+warning[unused-contract-member]: nothing uses `Store.size` through `Store`
+ --> src/main/kotlin/demo/Store.kt:9:9
+  |
+9 |     fun size(): Int
+  |         ^^^^
+   = evidence: implemented by DiskStore, FakeStore; no code, tests included, uses it through `Store`
+   = evidence: 1 use goes to an implementation directly, first at src/main/kotlin/demo/Main.kt:6:25
+   = fix: remove `size` from `Store` and drop `override` where it is still used
+   = legit if: code kotachi cannot see uses it (reflection, a proxy, another build); then say so with `// kotachi-ignore[unused-contract-member]: <who uses it>`
+
+2 findings in 1 file

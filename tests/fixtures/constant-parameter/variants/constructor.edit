@@ -1,0 +1,21 @@
+A constructor property the class branches on; a logger takes only the name of the class.
+
+--- src/main/kotlin/demo/Main.kt
+    println(retry("r"))
++++
+    println(retry("r"))
+    println(Job(dry = false).run())
+
+--- src/main/kotlin/demo/Render.kt
+fun pick(
++++
+class Job(private val dry: Boolean) {
+    private val log = java.util.logging.Logger.getLogger(Job::class.java.name)
+
+    fun run(): String {
+        log.info("run")
+        return if (dry) "skipped" else "ran"
+    }
+}
+
+fun pick(

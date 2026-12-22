@@ -218,6 +218,7 @@ internal class FileWalker(
     val suppressions = TreeMap<String, Suppression>()
     val fileFacts = TreeMap<String, FileFacts>()
     val stubs = TreeMap<String, Stub>()
+    val valueUses = ValueUses(sourceIndex)
     private val directives = DirectiveReader(sourceIndex, suppressions)
     private val declarationPass = DeclarationPass(this, directives)
     private var dirtyUnits: Set<String> = emptySet()

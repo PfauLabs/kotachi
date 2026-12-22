@@ -1,0 +1,11 @@
+Java reads it through its getter.
+
+--- src/main/java/demo/Export.java
++++
+package demo;
+
+public class Export {
+    static int skipped(Report report) {
+        return report.getSkipped().size();
+    }
+}

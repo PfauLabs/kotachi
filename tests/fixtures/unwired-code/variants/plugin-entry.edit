@@ -1,0 +1,10 @@
+A library that is only compiled against (`compileOnly`) belongs to the program that loads this code: that
+program creates the classes that extend its types, so what they use is live.
+
+--- core/src/main/kotlin/demo/core/Entry.kt
++++
+package demo.core
+
+class Entry : jakarta.inject.Provider<String> {
+    override fun get(): String = Formatter("> ").formatAll(listOf("a", "b")).joinToString()
+}

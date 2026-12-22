@@ -1,0 +1,6 @@
+A printed object prints what it holds.
+
+--- src/main/kotlin/demo/Report.kt
+data class Summary(val count: Int, val status: String)
++++
+data class Summary(val count: Int, val status: String, val report: Report? = null)

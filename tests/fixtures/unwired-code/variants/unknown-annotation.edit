@@ -1,0 +1,23 @@
+A library annotation kotachi does not know: that library may call the function, once something creates its class.
+
+--- app/src/main/kotlin/demo/app/Main.kt
+    override fun name(): String = "mine"
+}
++++
+    override fun name(): String = "mine"
+}
+
+class Tools {
+    @java.beans.BeanProperty(description = "tool")
+    fun getAnswer(): String = answerOf(42)
+
+    fun forgotten(): String = "nobody calls it"
+}
+
+fun answerOf(value: Int): String = "answer $value"
+
+--- app/src/main/kotlin/demo/app/Main.kt
+    println(over(41))
++++
+    println(over(41))
+    println(Tools())

@@ -1,0 +1,6 @@
+One call passes the other value.
+
+--- src/main/kotlin/demo/Main.kt
+println(render("b", bold = false))
++++
+println(render("b", bold = true))

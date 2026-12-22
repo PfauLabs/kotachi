@@ -1,0 +1,9 @@
+The program that loads a plugin has no argument to give its classes: somebody else has to create this one.
+
+--- core/src/main/kotlin/demo/core/Entry.kt
++++
+package demo.core
+
+class Entry(private val name: String) : jakarta.inject.Provider<String> {
+    override fun get(): String = name
+}

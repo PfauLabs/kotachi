@@ -1,0 +1,6 @@
+A test without a body.
+
+--- src/test/kotlin/demo/PrefixTest.kt
+        assertEquals("b", prefixOf("@b"))
++++
+

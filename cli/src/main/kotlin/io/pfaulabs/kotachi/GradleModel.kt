@@ -40,6 +40,8 @@ private data class RawProject(
     val rJar: String? = null,
     /** A module kotachi does not read from source: what each of its consumable variants publishes. */
     val artifacts: Map<String, List<String>> = emptyMap(),
+    /** Projects of this build whose classes its users get: `api` dependencies and those it ships in its own jar. */
+    val exposes: List<String> = emptyList(),
     val units: List<RawUnit> = emptyList(),
 )
 
@@ -56,6 +58,8 @@ private data class RawUnit(
     val classpath: List<String>,
     /** Resolved external Maven dependency coordinates (`group:artifact:version`). */
     val externalArtifacts: List<String> = emptyList(),
+    /** Of [classpath], the libraries it only compiles against: the program that loads the code brings them. */
+    val hostClasspath: List<String> = emptyList(),
     /** Entries a plugin put on the Java classpath directly; those in a project's build directory are dropped. */
     val directClasspath: List<String> = emptyList(),
     /** Android: the platform. */
@@ -91,8 +95,6 @@ private data class RawVariant(val project: String, val variant: String)
 
 internal data class LoadedModel(
     val model: ProjectModel,
-    /** Modules left out by `--exclude`. */
-    val excluded: List<String>,
     /** Analyzed units that an excluded module depends on, directly or through other units: it may use their API. */
     val usedByExcluded: List<String> = emptyList(),
     /** Production units that only tests of other modules depend on; analyzed as test code. */
@@ -177,8 +179,12 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
         }.toSortedSet()
         val analyzed = included.mapTo(TreeSet()) { it.projectPath }
         val links = ProjectLinks(sorted, analyzed)
+        val published = publishedProjects(included)
         val baseUnits = included.flatMap { project ->
-            project.units.sortedBy { it.sourceSet }.map { raw -> toUnitModel(root, project, raw, unitIds, links) }
+            project.units.sortedBy { it.sourceSet }.map { raw ->
+                val unit = toUnitModel(root, project, raw, unitIds, links)
+                if (raw.sourceSet == "main" && project.projectPath in published) unit.copy(isLibrary = true) else unit
+            }
         }
         val excludedFriendRoots = excludedFriendInactiveRoots(root, sorted, analyzed, unitIds, links)
         val units = if (excludedFriendRoots.isEmpty()) {
@@ -216,7 +222,6 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
         val jdkHome = included.filter { it.jdkHome != null }.maxByOrNull { it.jdkVersion ?: 0 }?.jdkHome
         return LoadedModel(
             ProjectModel(root.toString(), kotlinVersion, marked),
-            excludedPaths,
             usedByExcluded.toList(),
             testSupport.toList(),
             jdkHome,
@@ -287,6 +292,7 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
             resourceRoots = relPaths(root, raw.resourceDirs),
             generatedRoots = generatedRoots,
             classpath = links.classpath(project.projectPath, raw),
+            hostClasspath = raw.hostClasspath,
             dependencies = raw.dependencies.filter { it in unitIds }.sorted(),
             friends = friends,
             languageVersion = raw.languageVersion,
@@ -469,6 +475,24 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
             )
         }
     }
+}
+
+/**
+ * Projects whose public API code outside the build can use: the published ones, and those they expose to their users
+ * (an `api` dependency, or a `compileOnly` one whose classes they ship in their own jar), transitively.
+ */
+private fun publishedProjects(projects: List<RawProject>): Set<String> {
+    val exposed = projects.associate { (val projectPath, val exposes) -> projectPath to exposes }
+    val found = TreeSet<String>()
+    val pending = ArrayDeque(projects.filter { p -> p.units.any { it.isLibrary } }.map { it.projectPath })
+    while (pending.isNotEmpty()) {
+        val project = pending.removeFirst()
+        if (found.add(project)) {
+            pending += exposed[project].orEmpty()
+        }
+    }
+
+    return found
 }
 
 /**

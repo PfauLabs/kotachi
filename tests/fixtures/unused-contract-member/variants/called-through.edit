@@ -1,0 +1,7 @@
+A call through the interface.
+
+--- src/main/kotlin/demo/Main.kt
+    store.save("a")
++++
+    store.save("a")
+    store.flush()

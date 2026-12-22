@@ -1,0 +1,6 @@
+A test that reads files may check a manifest or a schema.
+
+--- src/test/kotlin/demo/PrefixTest.kt
+        assertEquals(4, 2 + 2)
++++
+        assertEquals(false, java.io.File("missing").exists())

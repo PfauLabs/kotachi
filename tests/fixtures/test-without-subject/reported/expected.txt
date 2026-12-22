@@ -1,0 +1,21 @@
+error[test-without-subject]: 1 of 2 tests in `MixedTest` never reach production code
+  --> src/test/kotlin/demo/PrefixTest.kt:43:9
+   |
+43 |     fun constant() {
+   |         ^^^^^^^^
+   = evidence: tests that cannot fail when production code breaks: `constant` at src/test/kotlin/demo/PrefixTest.kt:43:9
+   = evidence: followed through test helpers, properties, supertypes and lifecycle methods; all they call is test code, the standard library and testing tools
+   = fix: call the production code the test is named after instead of a copy of it, or delete the test
+   = legit if: the test checks the standard library or a tool on purpose; then say so with `// kotachi-ignore[test-without-subject]: <what it checks>`
+
+error[test-without-subject]: none of the 2 tests in `PrefixTest` reaches production code
+  --> src/test/kotlin/demo/PrefixTest.kt:10:9
+   |
+10 |     fun findsPrefix() {
+   |         ^^^^^^^^^^^
+   = evidence: tests that cannot fail when production code breaks: `findsPrefix` at src/test/kotlin/demo/PrefixTest.kt:10:9, `noPrefix` at src/test/kotlin/demo/PrefixTest.kt:15:9
+   = evidence: followed through test helpers, properties, supertypes and lifecycle methods; all they call is test code, the standard library and testing tools
+   = fix: call the production code the test is named after instead of a copy of it, or delete the test
+   = legit if: the test checks the standard library or a tool on purpose; then say so with `// kotachi-ignore[test-without-subject]: <what it checks>`
+
+2 findings in 1 file

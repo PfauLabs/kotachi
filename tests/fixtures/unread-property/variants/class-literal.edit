@@ -1,0 +1,7 @@
+A class handed over as a type may be read by reflection.
+
+--- src/main/kotlin/demo/Main.kt
+    println("${report.files} files")
++++
+    println("${report.files} files")
+    println(Report::class.java.name)

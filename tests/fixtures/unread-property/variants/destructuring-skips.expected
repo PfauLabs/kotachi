@@ -1,0 +1,1 @@
++ warning[unread-property]: production code fills in `Pair2.right` but never reads it

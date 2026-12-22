@@ -1,0 +1,6 @@
+With the same call it is a third copy.
+
+--- src/main/kotlin/demo/Other.kt
+it.padStart(width)
++++
+it.padEnd(width)

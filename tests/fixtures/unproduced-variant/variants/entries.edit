@@ -1,0 +1,7 @@
+`entries` produces every entry.
+
+--- src/main/kotlin/demo/Main.kt
+println(describe(probe("host")))
++++
+println(describe(probe("host")))
+    println(Status.entries.size)
