@@ -6,6 +6,8 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-22
+
 ### Added
 
 - Seven rules, found by studying agent-written repositories and their bug fixes. `constant-parameter`,
@@ -380,7 +382,8 @@ All notable changes to `kotachi` are documented here. The format follows
   are kept. Java-only modules of the build are read (with their annotation processors' output) so
   Kotlin code that uses them resolves, and the build's Java toolchain is the JDK analyzed against.
 
-[unreleased]: https://github.com/OneMoreLint/kotachi/compare/v0.11.1...HEAD
+[unreleased]: https://github.com/OneMoreLint/kotachi/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/OneMoreLint/kotachi/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/OneMoreLint/kotachi/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/OneMoreLint/kotachi/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/OneMoreLint/kotachi/compare/v0.10.0...v0.10.1
