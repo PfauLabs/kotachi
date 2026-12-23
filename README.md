@@ -167,7 +167,7 @@ A random sample of 40 `unwired-code` findings of the fixed build on the same rep
 
 Every finding (`--format json`) is structured as a repair contract — `evidence`, `fix`, `legit_if`, a ready-to-paste `suppress` comment, and a declaration-keyed `fingerprint` (or `--format sarif` for GitHub Code Scanning).
 
-Install the [**deslop-linters** agent plugin](https://github.com/PfauLabs/linters-agent-plugins) once for Claude Code, Codex, and Antigravity so coding agents run `kotachiFix` first and repair structural issues instead of muting warnings:
+Install the [**deslop-linters** agent plugin](https://github.com/PfauLabs/linters-agent-plugins) once for Claude Code, Codex, and Antigravity so coding agents run kotachi after Kotlin changes and repair what it finds instead of muting warnings:
 
 ```bash
 # Claude Code
