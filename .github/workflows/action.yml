@@ -27,6 +27,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # The project below has no Gradle wrapper, and Windows runners have no Gradle.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: wrapper
 
       - name: Findings that do not fail
         uses: ./
