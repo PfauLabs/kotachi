@@ -6,6 +6,11 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- GitHub Action: `uses: PfauLabs/kotachi@v<version>` runs that version of kotachi and annotates the pull request. It
+  takes `path`, `profile`, `only`, `ignore`, `baseline`, `sarif` and `fail-on-findings`.
+
 ## [0.12.0] - 2026-12-22
 
 ### Added
