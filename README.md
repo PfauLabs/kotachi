@@ -182,6 +182,32 @@ Without the plugin, add one line to `AGENTS.md` / `CLAUDE.md`:
 
 > After Kotlin changes, run `./gradlew kotachiCheck` and fix what it reports (or add `// kotachi-ignore[<rule>]: <reason>` only when `legit if` holds).
 
+<details>
+<summary><b>GitHub Action</b></summary>
+
+```yaml
+- uses: actions/checkout@v7
+- uses: actions/setup-java@v6
+  with:
+    distribution: temurin
+    java-version: 21
+- uses: PfauLabs/kotachi@vX.Y.Z
+  # with:
+  #   path: backend                            # the project, `.` by default
+  #   profile: slop                            # all rules by default
+  #   only: constant-parameter,semantic-clone  # run just these rules
+  #   ignore: time-in-test                     # skip these rules
+  #   baseline: kotachi-baseline.json          # accept the findings in this file
+  #   sarif: kotachi.sarif                     # a report for github/codeql-action/upload-sarif
+  #   fail-on-findings: false                  # report without failing the step
+```
+
+Set up the rules in the `kotachi { }` block or `kotachi.toml`, so that local runs and CI agree, and leave `with:` for what only CI needs, such as `sarif`.
+
+Findings become annotations on the pull request and fail the step. If `settings.gradle(.kts)` applies the kotachi Gradle plugin, the action runs `kotachiCheck` with the version and the `kotachi { }` block from there. Otherwise it runs the kotachi release of the tag with the settings from `kotachi.toml`. `with:` overrides either. It needs JDK 17+ and a Gradle build.
+
+</details>
+
 ## How it works
 
 <p align="center">

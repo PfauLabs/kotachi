@@ -6,6 +6,12 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- GitHub Action: `uses: PfauLabs/kotachi@v<version>` checks a Gradle build and annotates the pull request. It runs
+  the kotachi plugin of the build if there is one, and otherwise that version of kotachi. It takes `path`,
+  `profile`, `only`, `ignore`, `baseline`, `sarif` and `fail-on-findings`.
+
 ## [0.12.0] - 2026-12-22
 
 ### Added
