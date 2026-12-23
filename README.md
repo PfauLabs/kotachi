@@ -192,11 +192,17 @@ Without the plugin, add one line to `AGENTS.md` / `CLAUDE.md`:
     distribution: temurin
     java-version: 21
 - uses: PfauLabs/kotachi@vX.Y.Z
-  with:
-    profile: slop
+  # with:
+  #   path: backend                            # the project, `.` by default
+  #   profile: slop                            # all rules by default
+  #   only: constant-parameter,semantic-clone  # run just these rules
+  #   ignore: time-in-test                     # skip these rules
+  #   baseline: kotachi-baseline.json          # accept the findings in this file
+  #   sarif: kotachi.sarif                     # a report for github/codeql-action/upload-sarif
+  #   fail-on-findings: false                  # report without failing the step
 ```
 
-The tag is the kotachi release to run. Findings become annotations on the pull request and fail the step. Inputs: `path`, `profile`, `only`, `ignore`, `baseline`, `sarif` (a report for `github/codeql-action/upload-sarif`) and `fail-on-findings`. It needs JDK 17+ and a Gradle build.
+The tag is the kotachi release to run. Findings become annotations on the pull request and fail the step. It needs JDK 17+ and a Gradle build.
 
 </details>
 
