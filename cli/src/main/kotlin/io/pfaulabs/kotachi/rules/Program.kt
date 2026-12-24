@@ -226,6 +226,9 @@ internal class Program(
 
     val modules: Modules by lazy { Modules(this) }
 
+    /** unit -> package -> package -> the first reference that makes the edge. */
+    val packageGraphs: Map<String, Map<String, Map<String, Ref>>> by lazy { PackageCycle.buildPackageGraphs(this) }
+
     val sharedCode: SharedCode by lazy { SharedCode(this) }
 
     /** Declarations production code reaches from its entry points; tests left out. */

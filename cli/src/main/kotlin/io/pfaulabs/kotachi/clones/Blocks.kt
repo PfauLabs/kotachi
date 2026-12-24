@@ -124,10 +124,7 @@ private fun parts(stretch: List<Aligned>): List<List<Aligned>> = (stretch.size d
 private fun judge(part: List<Aligned>): Run? {
     val a = Place(part.first().a, part.last().a)
     val b = Place(part.first().b, part.last().b)
-    // All of both functions: they are a family or nothing.
-    val isWhole = listOf(a, b).all { it.statements == it.tree.statements }
-    val isMovable = canMove(a, b) && canMove(b, a)
-    if (isWhole || !isMovable || !givesOne(a, b)) {
+    if (!canBeFunction(a, b)) {
         return null
     }
 
@@ -143,6 +140,13 @@ private fun judge(part: List<Aligned>): Run? {
     val isGood = isSame && isWorthIt(shared, shared.differences, name) &&
         canHold(listOf(a.tree, b.tree), shared.differences)
     return Run(a, b, shared, name).takeIf { isGood }
+}
+
+private fun canBeFunction(a: Place, b: Place): Boolean {
+    // All of both functions: they are a family or nothing.
+    val isWhole = listOf(a, b).all { it.statements == it.tree.statements }
+    val isMovable = canMove(a, b) && canMove(b, a) && givesOne(a, b)
+    return !isWhole && isMovable && !listsFields(a)
 }
 
 /** Neither needs more than one thing of the statements, nor one of them their value and the other a local. */

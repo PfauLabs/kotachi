@@ -128,9 +128,11 @@ private fun ofRepeats(program: Program, repeats: List<Repeat>): Finding {
     val isInside = program.ancestors(first.host.decl).any { it.key == owner?.key || it.key == scope }
     val isPlain = owner == null || isInside || receiver.isNotEmpty()
     val name = if (isPlain) first.helper.decl.name else program.displayName(first.helper.decl)
-    val visibility = " (make it visible there first)".takeIf {
-        !program.canName(first.host.decl, first.helper.decl)
-    }.orEmpty()
+    val condition = when {
+        !program.canReach(first.host.decl, first.helper.decl) -> " (move it to a package that both can use first)"
+        !program.canName(first.host.decl, first.helper.decl) -> " (make it visible there first)"
+        else -> ""
+    }
     val others = if (repeats.size > 1) " and ${plural(repeats.size - 1, "more function")}" else ""
     return finding(
         key = "${first.host.decl.key}|repeat:${first.helper.decl.key}",
@@ -138,7 +140,7 @@ private fun ofRepeats(program: Program, repeats: List<Repeat>): Finding {
         message = "$host$others ${if (repeats.size > 1) "write" else "writes"} out what $helper does",
         evidence = listOf("$helper at ${first.helper.decl.pos} has the same ${first.size} expressions") +
             repeats.drop(1).map { "so does `${program.displayName(it.host.decl)}` at ${it.place.pos}" },
-        fix = "call `$receiver$name(${call.joinToString(", ")})`$visibility",
+        fix = "call `$receiver$name(${call.joinToString(", ")})`$condition",
     )
 }
 
@@ -247,6 +249,12 @@ private fun home(program: Program, code: List<List<Node>>, differences: List<Dif
     }
 
     val members = differences.filter { it.need == Need.MEMBER }.map { "`${it.textA}`" }
+    if (members.isNotEmpty() && classes.none { it.kind == DeclKind.CLASS }) {
+        // Objects have one instance: what they share needs no class.
+        val trees = code.map { it.first().tree }.distinct()
+        return "${program.sharedCode.home(trees).orEmpty()}, with ${listed(members)} beside it$withNested"
+    }
+
     val withMembers = if (members.isEmpty()) "" else ", with ${listed(members)} as its members"
     // Other classes that extend the base may have members of these names.
     val base = program.sharedCode.commonBase(classes)?.takeIf { members.isEmpty() }

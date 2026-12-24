@@ -125,11 +125,14 @@ private fun likeness(a: Tree, b: Tree): Shared? {
 private fun statesFacts(tree: Tree, shared: Shared): Boolean = tree.root.type == "kotlin.Boolean" &&
     shared.size < MIN_CONDITION && shared.differences.any { it.a?.kind == CodeKind.LITERAL }
 
-/** The functions differ only in what they pass to the project function they consist of: it is the shared one. */
+/** The functions differ only in what they pass to the project function or class that they consist of: it is shared. */
 private fun onlyHandsOn(tree: Tree, shared: Shared): Boolean {
     val last = tree.statements.lastOrNull() ?: return true
     val call = if (last.kind == CodeKind.RETURN) last.kids.singleOrNull() ?: last else last
-    val isOwnCall = call.kind == CodeKind.CALL && EXT_PREFIX !in call.name
+    // An error or an answer with another text.
+    val isText = call.kind == CodeKind.NEW &&
+        shared.differences.all { it.a?.kind == CodeKind.LITERAL && it.a.type == "kotlin.String" }
+    val isOwnCall = (call.kind == CodeKind.CALL || isText) && EXT_PREFIX !in call.name
     return isOwnCall && shared.size - call.size < MIN_SHARED &&
         shared.differences.all { (val need, val a) -> need <= Need.TYPE && (a == null || a.index in call.range) }
 }

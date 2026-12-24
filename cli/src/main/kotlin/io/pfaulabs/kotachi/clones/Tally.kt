@@ -129,7 +129,10 @@ private val CALLABLE = setOf(CodeKind.CALL, CodeKind.NEW, CodeKind.GET, CodeKind
 
 /** What it takes to pass the head of [x] and [y] by itself; null when it costs nothing. */
 private fun headNeed(x: Node, y: Node): Need? {
-    val isCallable = x.kind in CALLABLE && !x.isTarget && x.name.startsWith("?.") == y.name.startsWith("?.")
+    // A copy of ten properties into one class or another is no logic, and ten arguments of a lambda no help.
+    val isMapping = x.kind == CodeKind.NEW && x.kids.size > MAX_LAMBDA
+    val isCallable =
+        x.kind in CALLABLE && !isMapping && !x.isTarget && x.name.startsWith("?.") == y.name.startsWith("?.")
     // The same operator is on two types of numbers.
     val isOtherOperator = x.kind == CodeKind.OPERATOR && operator(x) != operator(y)
     // The names of the parameters of two functions.

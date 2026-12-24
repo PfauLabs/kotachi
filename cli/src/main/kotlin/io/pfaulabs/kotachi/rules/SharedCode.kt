@@ -24,6 +24,7 @@ private val CLASS_NAME = Regex("""[\w.]+""")
 
 /** Everyone writes them alike. */
 private val BOILERPLATE = setOf("equals", "hashCode", "toString")
+private const val INTERNAL = ".internal."
 private val APART = setOf("expect", "actual", "external")
 
 /** The quoted names of [decls], each with as much of its path, parameters or module as tells it from the others. */
@@ -43,6 +44,15 @@ internal fun Program.namesOf(decls: List<Decl>): List<String> {
 /** [from] can call the function [to]: it is in a module that is visible, and not private to another file or class. */
 internal fun Program.canName(from: Decl, to: Decl): Boolean =
     to.unit in modules.visible(from.unit) && (listOf(to) + ancestors(to)).all { isVisible(from, it) }
+
+/** [from] can call [to] without a new cycle between packages, and [to] is not in the `internal` package of others. */
+internal fun Program.canReach(from: Decl, to: Decl): Boolean {
+    val [user, used] = listOf(from, to).map { files[it.pos.file]?.packageName.orEmpty() }
+    val graph = packageGraphs[from.unit].orEmpty()
+    val makesCycle = from.unit == to.unit && user in graph[used].orEmpty() && used !in graph[user].orEmpty()
+    val isInternal = INTERNAL in "$used." && !user.startsWith(used.substringBefore(INTERNAL.dropLast(1)))
+    return !makesCycle && !isInternal
+}
 
 private fun Program.isVisible(from: Decl, to: Decl): Boolean {
     val isInClass = ancestors(from).any { it.key == to.parent }

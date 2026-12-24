@@ -3,6 +3,9 @@ package io.pfaulabs.kotachi.clones
 import io.pfaulabs.kotachi.semantic.CodeKind
 import java.util.TreeMap
 
+/** What a lambda for a part of the code takes at most. */
+internal const val MAX_LAMBDA = 4
+
 /** They mean something only as a part of the code around them. */
 private val STATEMENT_PARTS = setOf(
     CodeKind.LET,
@@ -53,6 +56,7 @@ internal class Locals {
 
     /** Whether a lambda can hold the code. */
     private fun canBePassed(node: Node, inner: Set<Int>): Boolean = node.kind !in STATEMENT_PARTS &&
+        node.outerLocals().count { it in inner } <= MAX_LAMBDA &&
         (node.kind != CodeKind.OTHER || node.type != null) &&
         !node.isTarget && !node.jumpsOut() && !node.within.isTied() && node.changedLocals().none { it in inner }
 }

@@ -27,13 +27,12 @@ internal object SemanticClone : Rule {
     private const val MIN_LONG_LOGIC = 2
     private val FIXED_FLAGS = setOf("override", "main")
 
-    /** The copy to keep: the one that most code can call already, then the first. */
+    /** The copy to keep: the one that most code can call already. */
     private fun canonicalOrder(program: Program) = compareBy<Decl>(
         { !program.isOutsideApi(it) },
         { program.needsInstance(it) },
         { it.modality != "final" },
         ::rank,
-        { it.pos },
     )
 
     /** How far a function can be seen; the least is the most. */
@@ -49,8 +48,10 @@ internal object SemanticClone : Rule {
             // The other modules may only see the one at the bottom.
             val order = compareByDescending<Tree> { tree ->
                 group.count { tree.decl.unit in program.modules.visible(it.decl.unit) }
-            }
-            copies(program, group.sortedWith(order.thenBy(canonicalOrder(program)) { it.decl }))
+            }.thenBy(canonicalOrder(program)) { it.decl }.thenByDescending { tree ->
+                group.count { program.canReach(it.decl, tree.decl) }
+            }.thenBy { it }
+            copies(program, group.sortedWith(order))
         }
 
     private fun hasEnough(root: Node): Boolean = (root.size >= MIN_SIZE && root.logic >= MIN_LOGIC) ||
@@ -89,7 +90,8 @@ internal object SemanticClone : Rule {
         val original = originalTree.decl
         val copy = copyTree.decl
         val [name, originalName] = program.namesOf(listOf(copy, original))
-        val share = if (!program.canName(copy, original) || original.modality != "final") {
+        val canCall = program.canName(copy, original) && program.canReach(copy, original)
+        val share = if (!canCall || original.modality != "final") {
             "write it once, ${program.sharedCode.home(listOf(originalTree, copyTree)).orEmpty()}, and call it from both"
         } else if (program.needsInstance(original) && original.parent !in copyTree.instances) {
             "move $originalName out of its class and call it from both"
