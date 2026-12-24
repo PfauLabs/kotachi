@@ -3,6 +3,11 @@ repeated-logic: `first`, `second` share a block of 21 expressions
     lines 4-6 of found/adding.kt
     the same at found/adding.kt:13:5
     fix: move it into a function in `adding.kt` that takes `items`, `out`
+== found/aliases.kt
+semantic-clone: `second` does exactly what `first` does
+    the same parameters and body at found/aliases.kt:5:5
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `first` instead and delete `second`
 == found/anonymous.kt
 repeated-logic: `first`, `second` share a block of 30 expressions
     lines 11-14 of found/anonymous.kt
@@ -28,11 +33,21 @@ repeated-logic: `fill`, `report` are the same code but for 1 place
     they share 18 of 19 expressions
     `report` at found/changing.kt:11:5 has `"now: $list"` for `message`
     fix: write the code once, in `changing.kt`, taking a function for `message`, and call it from each
+== found/constants.kt
+repeated-logic: `Ping.route`, `Ports.route` are the same code but for 1 place
+    they share 17 of 18 expressions
+    `Ports.route` at found/constants.kt:14:9 has `Ports.Companion.BASE_ROUTE` for `Ping.Companion.BASE_ROUTE`
+    fix: write the code once, in `constants.kt`, taking `Ping.Companion.BASE_ROUTE` (`String`), and call it from each
 == found/hidden.kt
 semantic-clone: `Shop.tidy` does exactly what `Store.clean` does
     the same parameters and body at found/hidden.kt:4:17
     apart from the names of locals, every name in both resolves to the same declaration
     fix: write it once, in `hidden.kt`, and call it from both
+== found/hierarchy.kt
+repeated-logic: `Indents.check`, `Braces.check` do the same with the members of their classes
+    they share 18 of 18 expressions
+    `Braces.check` at found/hierarchy.kt:26:18 has the same body
+    fix: write the code once, in a class that `Indents`, `Braces` extend, with `config` as its members, and call it from each
 == found/labels.kt
 semantic-clone: `ReportWriter.write` does exactly what `JsonWriter.write` does
     the same parameters and body at found/labels.kt:23:9

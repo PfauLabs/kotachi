@@ -35,8 +35,12 @@ internal fun shortName(key: String): String {
 /** `mockk` for `ext|io.mockk.mockk` and for `:test|fun|demo.mockk<T:kotlin.Any>()`: a key's simple name. */
 internal fun simpleName(key: String): String = pathOf(key).last()
 
-/** `demo.Table.pad` for `:app/main|fun|demo.Table.pad(kotlin.String)`. */
-internal fun fullName(key: String): String = pathOf(key).joinToString(".")
+/** `Table.pad` for `:app/main|fun|demo.Table.pad(kotlin.String)`, and `demo.pad` for a function without a class. */
+internal fun fullName(key: String): String {
+    val path = pathOf(key)
+    val inClass = path.dropWhile { it.firstOrNull()?.isLowerCase() == true }
+    return (if (inClass.size > 1) inClass else path).joinToString(".")
+}
 
 private fun pathOf(key: String): List<String> =
     key.removePrefix("?.").substringAfterLast('|').takeWhile { it !in "([<" }.split('.')

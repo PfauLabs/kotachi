@@ -134,8 +134,16 @@ internal class CodeNames(
     }
 
     /** `(kotlin.Int)` for a function or a constructor. */
-    fun signatureOf(symbol: KaSymbol): String =
+    private fun signatureOf(symbol: KaSymbol): String =
         (symbol as? KaFunctionSymbol)?.let { with(session) { signatureOf(it) } }.orEmpty()
+
+    /** Which constructor of [created] is called, when it has several. */
+    fun constructorOf(constructor: KaSymbol, created: KaSymbol): String {
+        val isOneOfMany = with(session) {
+            (created as? KaClassSymbol)?.declaredMemberScope?.constructors?.drop(1)?.any() == true
+        }
+        return if (isOneOfMany) signatureOf(constructor) else ""
+    }
 
     fun symbolOf(element: KtElement): KaSymbol? = with(session) {
         // The Analysis API throws on some synthetic references.

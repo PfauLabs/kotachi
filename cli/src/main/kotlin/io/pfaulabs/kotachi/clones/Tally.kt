@@ -59,8 +59,7 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
 
             need != null -> {
                 val meaning = "head|${x.label}|${y.label}"
-                val [textX, textY] = listOf(::headText, ::longHeadText).map { it(x) to it(y) }
-                    .let { texts -> texts.firstOrNull { (a, b) -> a != b } ?: texts.last() }
+                val [textX, textY] = textsOf(x, y, ::headText)
                 differences += Difference(need, x, y, textX, textY, meaning)
             }
         }
@@ -89,7 +88,8 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
 
     fun add(need: Need, x: Node?, y: Node?) {
         val meaning = listOf("whole", x?.identity() ?: "", y?.identity() ?: "").joinToString("|")
-        differences += Difference(need, x, y, x?.source.orEmpty(), y?.source.orEmpty(), meaning)
+        val [textX, textY] = textsOf(x, y, Node::source)
+        differences += Difference(need, x, y, textX, textY, meaning)
     }
 
     fun addTypes(x: Node, y: Node) {
@@ -143,6 +143,11 @@ private val Node.isReified: Boolean get() = kids.any { it.kind == CodeKind.TYPE 
 
 private fun operator(node: Node): String = node.name.substringBefore(' ')
 
-private fun longHeadText(node: Node): String = fullName(node.name)
+/** What to call [x] and [y], with their classes when it is the same otherwise. */
+private fun textsOf(x: Node?, y: Node?, text: (Node) -> String): Pair<String, String> {
+    val short = x?.let(text).orEmpty() to y?.let(text).orEmpty()
+    val isTold = x == null || y == null || short.first != short.second || '|' !in x.name
+    return if (isTold) short else fullName(x.name) to fullName(y.name)
+}
 
 private fun headText(node: Node): String = if (node.kind == CodeKind.OPERATOR) operator(node) else shortName(node.name)

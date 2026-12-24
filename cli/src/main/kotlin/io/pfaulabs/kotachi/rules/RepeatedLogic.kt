@@ -94,7 +94,11 @@ internal object RepeatedLogic : Rule {
         val usesInstance = helper.nodes.any { it.kind == CodeKind.THIS && it.name == helper.owner?.key }
         // An extension in a class takes the class and the receiver: a call from elsewhere names only one.
         val isExtension = decl.parent != null && helper.params.any { it.name == "receiver" }
-        val isReachable = isInside || (!isExtension && (usesInstance || !program.needsInstance(decl)))
+        val isReachable = if (program.needsInstance(decl)) {
+            host.decl.parent == decl.parent || (usesInstance && !isExtension)
+        } else {
+            isInside || !isExtension
+        }
         return isReachable && decl.modality == "final" && decl.flags.none { it in DISPATCHED } &&
             decl.unit in program.modules.visible(host.decl.unit)
     }
@@ -195,14 +199,18 @@ private fun home(program: Program, code: List<List<Node>>, differences: List<Dif
     val owners = trees.mapNotNull { program.parentOf(it.decl) }.distinct()
     val usesInstance = code.any { nodes -> nodes.any { it.kind == CodeKind.THIS && it.name == it.tree.owner?.key } }
     val hasMembers = differences.any { it.need == Need.MEMBER }
-    val needsClass = hasMembers || (usesInstance && canExtendOne(trees))
+    // Without members of the same names, all that the copies share of `this` is what they inherit.
+    val isInherited = usesInstance && trees.all { it.owner?.base != null } && canExtendOne(trees)
+    val needsClass = hasMembers || isInherited
     if (owners.size < 2 || !needsClass) {
         return (program.sharedCode.home(trees) ?: "where all can see it") + withClasses
     }
 
     val members = differences.filter { it.need == Need.MEMBER }.map { "`${it.textA}`" }
     val withMembers = if (members.isEmpty()) "" else ", with ${listed(members)} as its members"
-    val base = program.sharedCode.commonBase(owners)?.let { "`${program.displayName(it)}`" }
+    // Other classes that extend the base may have members of these names.
+    val base = program.sharedCode.commonBase(owners)?.takeIf { members.isEmpty() }
+        ?.let { "`${program.displayName(it)}`" }
         ?: "a class that ${listed(owners.map { "`${program.displayName(it)}`" })} extend"
     return "in $base$withMembers$withClasses"
 }

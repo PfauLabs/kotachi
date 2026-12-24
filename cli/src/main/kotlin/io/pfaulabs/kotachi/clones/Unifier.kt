@@ -33,7 +33,7 @@ internal class Unifier(private val a: Tree, private val b: Tree) {
 
     /** Nodes of one kind with as many children. */
     private fun unifyAlike(x: Node, y: Node) {
-        val nested = twins.nestedClass(x.name, y.name)
+        val nested = twins.nestedClass(x, y)
         val parts = attempt {
             when {
                 isSameHead(x, y) -> {

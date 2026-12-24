@@ -22,11 +22,13 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaReceiverParameterSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtSafeQualifiedExpression
 import org.jetbrains.kotlin.psi.KtSimpleNameExpression
 import org.jetbrains.kotlin.psi.KtThisExpression
+import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 
 internal fun FunctionReader.qualified(element: KtQualifiedExpression): Boolean {
     when (val selector = element.selectorExpression) {
@@ -73,7 +75,7 @@ private fun FunctionReader.namedCall(
     val created = (call.symbol as? KaConstructorSymbol)?.let { names.classOf(it) }
     val name = (call.symbol as? KaNamedFunctionSymbol)?.name?.asString().orEmpty()
     val key = sign + (names.keyOf(created ?: call.symbol) ?: (Code.UNNAMED + name)) +
-        if (created != null) names.signatureOf(call.symbol) else ""
+        created?.let { names.constructorOf(call.symbol, it) }.orEmpty()
     builder.node(if (created != null) CodeKind.NEW else CodeKind.CALL, key, at, builder.typeOf(at)) {
         receivers(call, at)
         readAll(arguments)
@@ -105,8 +107,13 @@ private fun FunctionReader.instance(symbol: KaSymbol, type: KaType?, at: PsiElem
     } else {
         val key = (symbol as? KaClassSymbol)?.let { names.keyOf(it) } ?: Code.UNNAMED
         // Outside of an object, `import Strings.pad` makes it the receiver.
-        val isImported = (symbol as? KaClassSymbol)?.classKind == KaClassKind.OBJECT &&
-            symbol.psi?.isAncestor(builder.function) != true
+        val scope = if ((symbol as? KaClassSymbol)?.classKind == KaClassKind.COMPANION_OBJECT) {
+            symbol.psi?.getStrictParentOfType<KtClassOrObject>()
+        } else {
+            symbol.psi
+        }
+        val isImported = (symbol as? KaClassSymbol)?.classKind?.isObject == true &&
+            scope?.isAncestor(builder.function) != true
         builder.node(if (isImported) CodeKind.CONSTANT else CodeKind.THIS, key, at, type)
     }
 }

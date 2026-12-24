@@ -25,8 +25,11 @@ internal class Twins(a: Tree, b: Tree) {
     fun areSame(x: String, y: String): Boolean = commonName(x, y)?.let { !NESTED.containsMatchIn(it) } == true
 
     /** What the nodes themselves are about is the same in both copies, or can be. */
-    fun areAlike(x: Node, y: Node): Boolean =
-        isSameHead(x, y) || areMembers(x, y) || nestedClass(x.name, y.name) != null
+    fun areAlike(x: Node, y: Node): Boolean = isSameHead(x, y) || areMembers(x, y) || nestedClass(x, y) != null
+
+    /** The class inside theirs that both nodes create or name; a constant of each by one name may have two values. */
+    fun nestedClass(x: Node, y: Node): String? = nestedClass(x.name, y.name)
+        ?.takeIf { x.kind == CodeKind.NEW || x.kind == CodeKind.TYPE || ".$it." in x.name }
 
     /** The class that both have inside by one name, when the keys or types are the same but for which one it is. */
     fun nestedClass(x: String, y: String): String? = commonName(x, y)?.takeIf { x != y }
