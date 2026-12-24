@@ -6,6 +6,10 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The GitHub Action is called `kotachi-lint` in the Marketplace. `uses: PfauLabs/kotachi@v<version>` stays the same.
+
 ## [0.12.1] - 2026-12-24
 
 ### Added
