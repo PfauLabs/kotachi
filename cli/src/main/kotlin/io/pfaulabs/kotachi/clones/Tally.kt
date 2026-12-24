@@ -2,7 +2,6 @@ package io.pfaulabs.kotachi.clones
 
 import io.pfaulabs.kotachi.semantic.CodeKind
 import java.util.TreeMap
-import java.util.TreeSet
 
 /** What two pieces of code share so far, and where they differ. */
 internal class Tally(private val twins: Twins, private val locals: Locals) {
@@ -110,7 +109,7 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
 /** Their type arguments are mostly erased. */
 private val CREATING = setOf(CodeKind.CALL, CodeKind.NEW, CodeKind.TYPE)
 
-private val CALLABLE = TreeSet(setOf(CodeKind.CALL, CodeKind.NEW, CodeKind.GET, CodeKind.READ))
+private val CALLABLE = setOf(CodeKind.CALL, CodeKind.NEW, CodeKind.GET, CodeKind.READ)
 
 /** What it takes to pass the head of [x] and [y] by itself; null when it costs nothing. */
 private fun headNeed(x: Node, y: Node): Need? = when {

@@ -5,8 +5,6 @@ import io.pfaulabs.kotachi.rules.SemanticClone
 import java.nio.file.Path
 import java.util.TreeMap
 import kotlin.io.path.name
-import kotlin.io.path.readText
-import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -28,12 +26,7 @@ class ClonesTest {
         val actual = byFile.entries.joinToString("\n") { [file, findings] ->
             "== $file\n" + findings.sorted().joinToString("\n")
         } + "\n"
-        val expected = root.resolve("expected.txt")
-        if (System.getenv("KOTACHI_BLESS") == "1") {
-            expected.writeText(actual)
-        }
-
-        assertEquals(expected.readText(), actual)
+        Fixtures.compare(root.resolve("expected.txt"), actual)
         assertEquals(emptyList(), byFile.keys.filter { Path.of(it).parent.name == "none" })
     }
 }

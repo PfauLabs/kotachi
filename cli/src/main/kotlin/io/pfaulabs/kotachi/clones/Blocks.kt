@@ -90,7 +90,7 @@ private fun runs(a: Tree, b: Tree): List<Run> {
     }.sortedByDescending { it.shared.size }
 }
 
-private fun statementLists(tree: Tree): List<List<Node>> =
+internal fun statementLists(tree: Tree): List<List<Node>> =
     (listOf(tree.statements) + tree.nodes.filter { it.kind == CodeKind.BLOCK }.map { it.kids })
         .filter { it.isNotEmpty() }
 

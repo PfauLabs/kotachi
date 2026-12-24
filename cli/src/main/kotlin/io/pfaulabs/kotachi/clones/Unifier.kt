@@ -3,7 +3,7 @@ package io.pfaulabs.kotachi.clones
 import io.pfaulabs.kotachi.semantic.CodeKind
 
 /** Lines up code of [a] and [b] and collects what is left over. */
-internal class Unifier(a: Tree, b: Tree) {
+internal class Unifier(private val a: Tree, private val b: Tree) {
     private val twins = Twins(a, b)
     val alignment = Alignment(twins)
     private val locals = Locals()
@@ -13,7 +13,7 @@ internal class Unifier(a: Tree, b: Tree) {
     val shared: Shared get() = tally.toShared()
 
     /** Compares two functions as a whole. Which parameter stands for which shows in the bodies. */
-    fun unifyFunctions(a: Tree, b: Tree): Shared {
+    fun unifyFunctions(): Shared {
         tally.addTypes(a.root, b.root)
         unifyLists(a.statements, b.statements)
         return shared
@@ -57,8 +57,7 @@ internal class Unifier(a: Tree, b: Tree) {
         }
         // What no parameter can carry by itself, a function that gives the whole value can.
         val isStuck = parts.differences.any { it.need == Need.IMPOSSIBLE }
-        val isOther = !isSameHead(x, y) && !twins.areMembers(x, y) && nested == null
-        val whole = if (isStuck || isOther) attempt { tally.addWhole(x, y) } else null
+        val whole = if (isStuck || !twins.areAlike(x, y)) attempt { tally.addWhole(x, y) } else null
         tally += whole?.takeIf { it.differences.totalCost() < parts.differences.totalCost() } ?: parts
     }
 

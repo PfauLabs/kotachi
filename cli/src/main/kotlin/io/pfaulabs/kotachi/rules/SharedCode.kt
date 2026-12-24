@@ -15,8 +15,6 @@ import java.util.TreeSet
 private val VERSION = Regex("""v\d+$""")
 private val WORD = Regex("""[A-Z]?[a-z]+\d*|[A-Z]+(?![a-z])\d*|\d+""")
 
-/** Deeper hierarchies do not occur; a broken one could go round. */
-private const val MAX_BASES = 20
 private val EXTENDING = setOf(DeclKind.CLASS, DeclKind.OBJECT, DeclKind.COMPANION)
 
 /** Everyone writes them alike. */
@@ -38,7 +36,7 @@ internal fun Program.namesOf(decls: List<Decl>): List<String> {
 
 /** [from] can call the function [to]: it is in a module that is visible, and not private to another file or class. */
 internal fun Program.canName(from: Decl, to: Decl): Boolean = when {
-    to.unit !in sharedCode.modules.visible(from.unit) -> false
+    to.unit !in modules.visible(from.unit) -> false
     to.visibility == "internal" -> from.unit == to.unit
     !to.isPrivate -> true
     to.parent == null -> from.pos.file == to.pos.file
@@ -92,8 +90,6 @@ internal class Modules(private val program: Program) {
 
 /** The functions of a program that may share code, and where the shared code could go. */
 internal class SharedCode(private val program: Program) {
-    val modules = Modules(program)
-
     /** Functions that people maintain and that run, in the order of the source. */
     val trees: List<Tree> = program.decls.values.filter { isCandidate(it) }
         .mapNotNull { decl -> decl.code?.let { Tree(decl, it, owner(decl)) } }
@@ -111,7 +107,6 @@ internal class SharedCode(private val program: Program) {
     private fun isInterface(type: String): Boolean = program.decls[type]?.kind == DeclKind.INTERFACE
 
     private fun isCandidate(decl: Decl): Boolean = decl.kind == DeclKind.FUN &&
-        decl.code != null &&
         decl.flags.none { it in APART } &&
         decl.annotationUses.none { it.simpleName == "Deprecated" } &&
         !(decl.name in BOILERPLATE && "override" in decl.flags) &&
@@ -153,7 +148,7 @@ internal class SharedCode(private val program: Program) {
             owner != null -> "in `${program.displayName(owner)}`"
             files.size == 1 -> "in `${files.single().substringAfterLast('/')}`"
             units.size == 1 -> "in `${commonPackage(decls)}`"
-            else -> modules.homeOf(units, trees)?.let { "in `${program.units[it]?.projectPath ?: it}`" }
+            else -> program.modules.homeOf(units, trees)?.let { "in `${program.units[it]?.projectPath ?: it}`" }
         }
     }
 
@@ -167,9 +162,7 @@ internal class SharedCode(private val program: Program) {
 
     /** The class of the project that all of [owners] extend, the closest one. */
     fun commonBase(owners: List<Decl>): Decl? {
-        val bases = owners.map { owner ->
-            generateSequence(owner) { baseOf(it) }.take(MAX_BASES).toList()
-        }
+        val bases = owners.map { owner -> generateSequence(owner) { baseOf(it) }.toList() }
         return bases.first().firstOrNull { base -> bases.all { base in it } }
     }
 

@@ -4,8 +4,6 @@ import io.pfaulabs.kotachi.semantic.Code
 import io.pfaulabs.kotachi.semantic.CodeKind
 import java.util.TreeSet
 
-internal const val EXTERNAL = "ext|"
-
 /** Nodes that a caller can evaluate before the call: they give one value and have no effect. */
 private val FIXED = setOf(
     CodeKind.LITERAL,
@@ -47,11 +45,11 @@ internal fun Node.jumpsOut(): Boolean = within.any { node ->
 /** Locals of the rest of the function that the subtree uses. */
 internal fun Node.outerLocals(): Set<Int> = within.filter { it.kind == CodeKind.LOCAL }
     .mapNotNullTo(TreeSet()) { it.local }
-    .filterTo(TreeSet()) { local -> tree.binder(local)?.let { it.index in range } != true }
+    .filterTo(TreeSet()) { !tree.isBoundIn(it, range) }
 
 /** Locals of the rest of the function that the subtree changes. */
 internal fun Node.changedLocals(): Set<Int> = within.mapNotNullTo(TreeSet()) { it.assigned }
-    .filterTo(TreeSet()) { local -> tree.binder(local)?.let { it.index in range } != true }
+    .filterTo(TreeSet()) { !tree.isBoundIn(it, range) }
 
 /** Whether code uses members of an object or a class that is written in the function around it, or `super`. */
 internal fun List<Node>.isTied(): Boolean = any { node ->

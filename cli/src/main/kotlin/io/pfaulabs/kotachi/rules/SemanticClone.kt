@@ -4,7 +4,7 @@ import io.pfaulabs.kotachi.clones.Tree
 import io.pfaulabs.kotachi.semantic.Decl
 
 /**
- * Functions in different files with the same signature and body once locals are renamed and every other name is
+ * Functions with the same signature and body once locals are renamed and every other name is
  * replaced by the declaration it resolves to: not similar text, the same behavior written twice.
  */
 internal object SemanticClone : Rule {
@@ -13,7 +13,7 @@ internal object SemanticClone : Rule {
         category = "Duplication",
         profile = Profile.SLOP,
         severity = Severity.WARNING,
-        summary = "Functions in different files whose bodies do exactly the same, name for resolved name.",
+        summary = "Functions whose bodies do exactly the same, name for resolved name.",
         fix = "keep one copy where both callers can see it and call it from the other place",
     )
 

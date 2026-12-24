@@ -224,6 +224,8 @@ internal class Program(
 
     val unwiredRoots: Roots by lazy { Roots(this) }
 
+    val modules: Modules by lazy { Modules(this) }
+
     val sharedCode: SharedCode by lazy { SharedCode(this) }
 
     /** Declarations production code reaches from its entry points; tests left out. */

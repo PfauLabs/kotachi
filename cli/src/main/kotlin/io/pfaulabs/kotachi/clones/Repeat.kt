@@ -39,15 +39,13 @@ private fun expressions(host: Tree, value: Node): List<Found> = host.nodes.drop(
     .filter { it.label == value.label }
     .map { Found(listOf(it), Place(it, it)) }
 
-private fun sequences(host: Tree, body: List<Node>, givesValue: Boolean): List<Found> {
-    val lists = listOf(host.statements) + host.nodes.filter { it.kind == CodeKind.BLOCK }.map { it.kids }
-    return lists.flatMap { it.windowed(body.size) }.mapNotNull { items ->
+private fun sequences(host: Tree, body: List<Node>, givesValue: Boolean): List<Found> =
+    statementLists(host).flatMap { it.windowed(body.size) }.mapNotNull { items ->
         val value = if (givesValue) resultOf(items.last()) else items.last()
         val nodes = items.dropLast(1) + listOfNotNull(value)
         val isAlike = nodes.size == body.size && nodes.zip(body).all { (x, y) -> x.label == y.label }
         if (isAlike) Found(nodes, Place(items.first(), items.last())) else null
     }
-}
 
 /** The value in a statement: all of it, or what it returns or names. */
 private fun resultOf(statement: Node): Node? =
@@ -148,7 +146,7 @@ private class Match(private val host: Tree, private val helper: Tree, private va
     private fun isUsedAfter(): Boolean {
         val end = if (place.last.kind == CodeKind.LET) place.last.index else place.end
         return place.after.any { node ->
-            node.kind == CodeKind.LOCAL && host.binder(node.local)?.let { it.index in place.first.index..<end } == true
+            node.kind == CodeKind.LOCAL && host.isBoundIn(node.local, place.first.index..<end)
         }
     }
 

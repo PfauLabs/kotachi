@@ -134,7 +134,3 @@ internal fun ruleNamed(name: String): Rule? = RULES.firstOrNull { it.meta.name =
 
 /** A rule whose name was already validated against [RULES]. */
 internal fun ruleCalled(name: String): Rule = checkNotNull(ruleNamed(name)) { "rule `$name` was not validated" }
-
-/** `mockk` for `ext|io.mockk.mockk` and for `:test|fun|demo.mockk<T:kotlin.Any>()`: a key's simple name. */
-internal fun simpleName(key: String): String =
-    key.substringAfterLast('|').substringBefore('(').substringBefore('<').substringAfterLast('.')

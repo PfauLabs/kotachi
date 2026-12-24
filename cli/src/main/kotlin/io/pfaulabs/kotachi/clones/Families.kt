@@ -1,6 +1,7 @@
 package io.pfaulabs.kotachi.clones
 
 import io.pfaulabs.kotachi.semantic.CodeKind
+import io.pfaulabs.kotachi.semantic.EXT_PREFIX
 import java.util.TreeMap
 import java.util.TreeSet
 
@@ -107,7 +108,7 @@ private fun likeness(a: Tree, b: Tree): Shared? {
         return null
     }
 
-    val shared = Unifier(a, b).unifyFunctions(a, b)
+    val shared = Unifier(a, b).unifyFunctions()
     val isMost = shared.size * QUARTERS >= maxOf(a.root.size, b.root.size) * SHARED_QUARTERS
     val isEnough = shared.size >= MIN_SHARED && shared.logic >= MIN_LOGIC &&
         shared.size >= PER_COST_GROUP * shared.cost
@@ -122,7 +123,7 @@ private fun statesFacts(tree: Tree, shared: Shared): Boolean = tree.root.type ==
 private fun onlyHandsOn(tree: Tree, shared: Shared): Boolean {
     val last = tree.statements.lastOrNull() ?: return true
     val call = if (last.kind == CodeKind.RETURN) last.kids.singleOrNull() ?: last else last
-    val isOwnCall = call.kind == CodeKind.CALL && EXTERNAL !in call.name
+    val isOwnCall = call.kind == CodeKind.CALL && EXT_PREFIX !in call.name
     return isOwnCall && shared.size - call.size < MIN_SHARED &&
         shared.differences.all { it.need <= Need.TYPE && (it.a == null || it.a.index in call.range) }
 }

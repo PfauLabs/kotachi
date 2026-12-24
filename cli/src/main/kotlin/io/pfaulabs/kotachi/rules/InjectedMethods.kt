@@ -147,7 +147,7 @@ internal object InjectedMethods : Rule {
         val simpleCollab = group.receiverTypeFq.substringAfterLast('.')
         val collabDecls = program.declsByFqName[group.receiverTypeFq].orEmpty()
             .filter { it.isType && !program.isGenerated(it) }
-        val accessible = collabDecls.isEmpty() || collabDecls.any { isUnitAccessible(program, decl.unit, it.unit) }
+        val accessible = collabDecls.isEmpty() || collabDecls.any { it.unit in program.modules.visible(decl.unit) }
         val projectPath = program.units[decl.unit]?.projectPath ?: decl.unit
         val fix = if (accessible) {
             "inject `$simpleCollab` directly into `${decl.name}` instead of passing " +
@@ -174,25 +174,4 @@ internal object InjectedMethods : Rule {
                 "suppress with `${meta.suppression}`",
         )
     }
-}
-
-private fun isUnitAccessible(program: Program, fromUnitId: String, targetUnitId: String): Boolean {
-    if (fromUnitId == targetUnitId) {
-        return true
-    }
-
-    val seen = TreeSet<String>()
-    val queue = ArrayDeque(program.units[fromUnitId]?.dependencies.orEmpty())
-    while (queue.isNotEmpty()) {
-        val dep = queue.removeFirst()
-        if (dep == targetUnitId) {
-            return true
-        }
-
-        if (seen.add(dep)) {
-            queue.addAll(program.units[dep]?.dependencies.orEmpty())
-        }
-    }
-
-    return false
 }

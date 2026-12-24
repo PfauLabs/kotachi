@@ -38,13 +38,7 @@ internal class Alignment(private val twins: Twins) {
             x.kids.size != y.kids.size -> 0
 
             else -> {
-                val own = if (isSameHead(x, y) || twins.areMembers(x, y) ||
-                    twins.nestedClass(x.name, y.name) != null
-                ) {
-                    x.ownSize
-                } else {
-                    0
-                }
+                val own = if (twins.areAlike(x, y)) x.ownSize else 0
                 own + x.kids.zip(y.kids).sumOf { (kidX, kidY) -> estimate(kidX, kidY) }
             }
         }

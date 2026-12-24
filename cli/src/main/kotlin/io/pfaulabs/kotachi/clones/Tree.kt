@@ -3,6 +3,7 @@ package io.pfaulabs.kotachi.clones
 import io.pfaulabs.kotachi.semantic.Code
 import io.pfaulabs.kotachi.semantic.CodeKind
 import io.pfaulabs.kotachi.semantic.Decl
+import io.pfaulabs.kotachi.semantic.EXT_PREFIX
 import io.pfaulabs.kotachi.semantic.Pos
 
 private const val LABEL = 0
@@ -79,7 +80,7 @@ internal class Node(val tree: Tree, val index: Int, private val code: Code, val 
     private fun sketched(): String = when {
         kind in VARYING -> kind.id
         kind == CodeKind.THIS -> CodeKind.LOCAL.id
-        '|' in label && EXTERNAL !in label -> kind.id
+        '|' in label && EXT_PREFIX !in label -> kind.id
         else -> label
     }
 
@@ -136,11 +137,10 @@ internal class Tree(val decl: Decl, private val code: Code, val owner: Owner? = 
 
     fun binder(local: Int?): Node? = binders[local]
 
+    /** The local gets its name in [range]. */
+    fun isBoundIn(local: Int?, range: IntRange): Boolean = binders[local]?.let { it.index in range } == true
+
     fun isChanging(local: Int): Boolean = local in changing
 
     override fun compareTo(other: Tree): Int = compareValuesBy(this, other, { it.decl.pos }, { it.decl.key })
-
-    override fun equals(other: Any?): Boolean = other is Tree && decl.key == other.decl.key
-
-    override fun hashCode(): Int = decl.key.hashCode()
 }

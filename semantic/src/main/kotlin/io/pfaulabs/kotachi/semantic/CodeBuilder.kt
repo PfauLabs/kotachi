@@ -46,14 +46,11 @@ internal class CodeBuilder(private val session: KaSession, val function: KtNamed
     fun build(pos: Pos): Code = Code(labels.all, types.all, localNames, nodes, function.text, pos.line, pos.col)
 
     fun node(kind: CodeKind, label: String, at: PsiElement, type: KaType? = null, children: () -> Unit = {}) =
-        add(if (label.isEmpty()) kind.id else "${kind.id} $label", at, CodeLocal(-1, type), children)
+        local(kind, label, at, CodeLocal(-1, type), children)
 
-    fun local(kind: CodeKind, label: String, at: PsiElement, local: CodeLocal, children: () -> Unit = {}) =
-        add(if (label.isEmpty()) kind.id else "${kind.id} $label", at, local, children)
-
-    private fun add(label: String, at: PsiElement, local: CodeLocal, children: () -> Unit) {
+    fun local(kind: CodeKind, label: String, at: PsiElement, local: CodeLocal, children: () -> Unit = {}) {
         val first = nodes.size
-        nodes += labels.of(label)
+        nodes += labels.of(if (label.isEmpty()) kind.id else "${kind.id} $label")
         nodes += local.type?.let { types.of(shown(it)) } ?: -1
         nodes += local.number
         nodes += 0

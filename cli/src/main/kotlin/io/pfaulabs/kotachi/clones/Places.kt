@@ -1,6 +1,7 @@
 package io.pfaulabs.kotachi.clones
 
 import io.pfaulabs.kotachi.semantic.CodeKind
+import io.pfaulabs.kotachi.semantic.EXT_PREFIX
 import io.pfaulabs.kotachi.semantic.Pos
 import java.util.TreeSet
 
@@ -53,7 +54,8 @@ private fun sharesWithLater(place: Place): Boolean {
 }
 
 /** The lambda is for a function of the standard library, which runs it in place, as nearly all of them do. */
-private fun runsNow(lambda: Node): Boolean = lambda.parent?.name?.removePrefix("?.")?.startsWith("ext|kotlin.") == true
+private fun runsNow(lambda: Node): Boolean =
+    lambda.parent?.name?.removePrefix("?.")?.startsWith("${EXT_PREFIX}kotlin.") == true
 
 /** The code after the statements relies on what they checked: `requireNotNull(x)`, then `x.size`. */
 private fun narrows(place: Place): Boolean {
@@ -75,7 +77,7 @@ internal fun givesValue(place: Place): Boolean =
 /** The locals that the statements bind or change and the code around them uses. */
 internal fun outputs(place: Place): Set<Int> {
     val range = place.first.index..<place.end
-    val isInside = { local: Int -> place.tree.binder(local)?.let { it.index in range } == true }
+    val isInside = { local: Int -> place.tree.isBoundIn(local, range) }
     val changed = place.nodes.mapNotNull { it.assigned }.filterNot(isInside)
     val used = place.after.filter { it.kind == CodeKind.LOCAL }.mapNotNull { it.local }.filter(isInside)
     return (changed + used).toCollection(TreeSet())

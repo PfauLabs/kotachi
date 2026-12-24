@@ -45,9 +45,7 @@ internal object RepeatedLogic : Rule {
         val copies = code.copies { SemanticClone.isCandidate(program, it) }.flatMapTo(TreeSet()) { it.drop(1) }
         val pairs = candidates(code.trees.filter { it !in copies }).filter { (a, b) -> code.canShare(listOf(a, b)) }
         val repeats = repeats(program, pairs)
-        val explained = repeats.flatMapTo(TreeSet()) { repeat ->
-            listOf(repeat.host).filter { it.root.size <= repeat.size * 2 }
-        }
+        val explained = repeats.filter { it.host.root.size <= it.size * 2 }.mapTo(TreeSet()) { it.host }
         val rest = pairs.filter { (a, b) ->
             a !in explained && b !in explained && repeats.none { setOf(it.host, it.helper) == setOf(a, b) }
         }
@@ -76,7 +74,7 @@ internal object RepeatedLogic : Rule {
 
     /** Public code in one more module takes more than a few lines to be worth it. */
     private fun isWorthAPlace(program: Program, trees: List<Tree>, size: Int): Boolean =
-        size >= MIN_IN_OTHER_MODULE || !program.sharedCode.modules.needsOtherModule(trees)
+        size >= MIN_IN_OTHER_MODULE || !program.modules.needsOtherModule(trees)
 
     /** A short helper is only worth a call when it is close by. */
     private fun isWorthIt(repeat: Repeat): Boolean {
@@ -93,13 +91,12 @@ internal object RepeatedLogic : Rule {
         val needsInstance = program.needsInstance(helper.decl) && helper.decl.parent != host.decl.parent &&
             helper.nodes.none { it.kind == CodeKind.THIS }
         return !needsInstance && helper.decl.flags.none { it in DISPATCHED } &&
-            helper.decl.unit in program.sharedCode.modules.visible(host.decl.unit)
+            helper.decl.unit in program.modules.visible(host.decl.unit)
     }
 }
 
 /** Longer code in a message is cut. */
 private const val MAX_TEXT = 40
-private const val MAX_SHOWN = 4
 private const val MAX_EVIDENCE = 8
 
 private fun ofRepeats(program: Program, repeats: List<Repeat>): Finding {
@@ -113,7 +110,8 @@ private fun ofRepeats(program: Program, repeats: List<Repeat>): Finding {
     }.orEmpty()
     val others = if (repeats.size > 1) " and ${plural(repeats.size - 1, "more function")}" else ""
     return finding(
-        Subject(first.host, "repeat:${first.helper.decl.key}", first.place.pos),
+        key = "${first.host.decl.key}|repeat:${first.helper.decl.key}",
+        pos = first.place.pos,
         message = "$host$others ${if (repeats.size > 1) "write" else "writes"} out what $helper does",
         evidence = listOf("$helper at ${first.helper.decl.pos} has the same ${first.size} expressions") +
             repeats.drop(1).map { "so does `${program.displayName(it.host.decl)}` at ${it.place.pos}" },
@@ -132,17 +130,14 @@ private fun ofFamily(program: Program, family: Family): Finding {
         else -> "are the same code but for ${plural(places.size, "place")}"
     }
     return finding(
-        Subject(
-            family.center,
-            "family:${family.trees.map { it.decl.key }.sorted().take(2)}",
-            family.center.decl.pos,
-        ),
+        key = "${family.center.decl.key}|family:${family.trees.map { it.decl.key }.sorted().take(2)}",
+        pos = family.center.decl.pos,
         message = "${listed(program.namesOf(family.trees.map { it.decl }))} $same",
         evidence = listOf("they share ${family.shared} of ${family.center.root.size} expressions") +
             family.others.map { member ->
                 val differences = member.differences.params.map { differenceOf(it) }
                 "`${program.displayName(member.tree.decl)}` at ${member.tree.decl.pos} " +
-                    if (differences.isEmpty()) "has the same body" else "has ${listed(differences, MAX_SHOWN)}"
+                    if (differences.isEmpty()) "has the same body" else "has ${listed(differences)}"
             },
         fix = "write the code once, ${home(program, family.trees.map { it.nodes }, family.differences)}" +
             "${taking(family.differences)}, and call it from each",
@@ -158,13 +153,14 @@ private fun ofBlocks(program: Program, cluster: Cluster): Finding {
     val gives = best.output?.let { " and returns `$it`" } ?: if (best.givesResult) " and returns the result" else ""
     val pos = best.a.pos
     return finding(
-        Subject(best.a.tree, "block:${cluster.places.map { it.tree.decl.key }.sorted().take(2)}", best.a.pos),
+        key = "${best.a.tree.decl.key}|block:${cluster.places.map { it.tree.decl.key }.sorted().take(2)}",
+        pos = pos,
         message = "${listed(names)} $verb a block of ${best.shared.size} expressions",
         evidence = listOf("lines ${pos.line}-${pos.endLine} of ${pos.file}") +
             (listOf(best) + cluster.others).map { run ->
                 val differences = run.shared.differences.params.map { differenceOf(it) }
                 "the same at ${run.b.pos}" +
-                    if (differences.isEmpty()) "" else ", with ${listed(differences, MAX_SHOWN)}"
+                    if (differences.isEmpty()) "" else ", with ${listed(differences)}"
             },
         fix =
         "move it into a function ${home(program, cluster.places.map { it.nodes }, cluster.differences)}$takes$gives" +
@@ -172,13 +168,11 @@ private fun ofBlocks(program: Program, cluster: Cluster): Finding {
     )
 }
 
-private class Subject(val tree: Tree, val key: String, val pos: Pos)
-
-private fun finding(subject: Subject, message: String, evidence: List<String>, fix: String): Finding = Finding(
+private fun finding(key: String, pos: Pos, message: String, evidence: List<String>, fix: String): Finding = Finding(
     rule = RepeatedLogic.meta,
-    key = "${subject.tree.decl.key}|${subject.key}",
+    key = key,
     message = message,
-    pos = subject.pos,
+    pos = pos,
     evidence = evidence.take(MAX_EVIDENCE) +
         listOfNotNull("and ${evidence.size - MAX_EVIDENCE} more".takeIf { evidence.size > MAX_EVIDENCE }),
     fix = fix,
@@ -189,7 +183,7 @@ private fun finding(subject: Subject, message: String, evidence: List<String>, f
 /** Where the shared [code] goes: into a class of its own, or the one that has its members, when it uses `this`. */
 private fun home(program: Program, code: List<List<Node>>, differences: List<Difference>): String {
     val classes = differences.filter { it.need == Need.CLASS }.map { "`${it.textA}`" }
-    val withClasses = if (classes.isEmpty()) "" else ", with one ${listed(classes, MAX_SHOWN)} for all"
+    val withClasses = if (classes.isEmpty()) "" else ", with one ${listed(classes)} for all"
     val trees = code.map { it.first().tree }.distinct()
     val owners = trees.mapNotNull { program.parentOf(it.decl) }.distinct()
     val usesInstance = code.any { nodes -> nodes.any { it.kind == CodeKind.THIS && it.name == it.tree.owner?.key } }
@@ -199,7 +193,7 @@ private fun home(program: Program, code: List<List<Node>>, differences: List<Dif
     }
 
     val members = differences.filter { it.need == Need.MEMBER }.map { "`${it.textA}`" }
-    val withMembers = if (members.isEmpty()) "" else ", with ${listed(members, MAX_SHOWN)} as its members"
+    val withMembers = if (members.isEmpty()) "" else ", with ${listed(members)} as its members"
     val base = program.sharedCode.commonBase(owners)?.let { "`${program.displayName(it)}`" }
         ?: "a class that ${listed(owners.map { "`${program.displayName(it)}`" })} extend"
     return "in $base$withMembers$withClasses"
@@ -221,7 +215,7 @@ private fun taking(params: List<Difference>): String {
             Need.STEP, Need.MEMBER, Need.CLASS, Need.IMPOSSIBLE -> "an optional step for `$what`"
         }
     }
-    return if (texts.isEmpty()) "" else ", taking ${listed(texts, MAX_SHOWN)}"
+    return if (texts.isEmpty()) "" else ", taking ${listed(texts)}"
 }
 
 /** Two long texts from where they differ. */
