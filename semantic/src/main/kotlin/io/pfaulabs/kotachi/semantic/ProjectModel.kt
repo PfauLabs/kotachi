@@ -28,7 +28,7 @@ data class UnitModel(
     val projectPath: String,
     val sourceSet: String,
     val isTest: Boolean,
-    /** Published library (maven-publish, java-gradle-plugin, explicit API mode): public API is a root. */
+    /** Published library (maven-publish, ivy-publish, java-gradle-plugin, explicit API mode): public API is a root. */
     val isLibrary: Boolean,
     val kotlinRoots: List<String>,
     val javaRoots: List<String>,

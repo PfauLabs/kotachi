@@ -217,7 +217,7 @@ Findings become annotations on the pull request and fail the step. If `settings.
   </picture>
 </p>
 
-- **Published libraries stay safe.** Modules publishing artifacts (`maven-publish`, plugin publishing, explicit API mode) keep their public API, while internal declarations and closed-world apps are checked in full.
+- **Published libraries stay safe.** Modules publishing artifacts (`maven-publish`, `ivy-publish`, plugin publishing, explicit API mode) keep their public API, while internal declarations and closed-world apps are checked in full.
 - **Frameworks, Android, KMP, Java &amp; codegen understood.** Loads your build's compiler plugins (serialization, all-open/Spring, no-arg/JPA, Parcelize, Lombok), respects Android manifests, other build variants/KMP targets, Multi-Release JARs, `-Xfriend-paths`, sibling Java bytecode, service/GraphQL resources, and test source sets, and never flags generated code.
 - **No partial results.** If a module fails to compile, `kotachi` prints the K2 compiler errors and exits with code `2` — never reporting from an incomplete program.
 

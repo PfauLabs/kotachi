@@ -12,6 +12,10 @@ All notable changes to `kotachi` are documented here. The format follows
   the kotachi plugin of the build if there is one, and otherwise that version of kotachi. It takes `path`,
   `profile`, `only`, `ignore`, `baseline`, `sarif` and `fail-on-findings`.
 
+### Fixed
+
+- Modules with Gradle's `ivy-publish` plugin count as published, so their public API is no longer reported as dead code.
+
 ## [0.12.0] - 2026-12-22
 
 ### Added
