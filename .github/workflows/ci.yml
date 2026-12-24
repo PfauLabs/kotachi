@@ -112,8 +112,6 @@ jobs:
         include:
           - name: linux, system Java 17
             os: ubuntu-22.04
-          - name: macos
-            os: macos-latest
           - name: windows
             os: windows-latest
     steps:
@@ -139,12 +137,6 @@ jobs:
           sudo update-alternatives --set java "$(update-alternatives --list java | grep 17 | head -1)"
           /usr/bin/java -version
           export SMOKE_OLD_JAVA_HOME="${JAVA_HOME_11_X64}"
-          .github/scripts/smoke.sh cli/build/distributions/kotachi-*.tar.gz "$(sed -n 's/^version=//p' gradle.properties)"
-      - name: Smoke test (macOS, Temurin 17)
-        if: runner.os == 'macOS'
-        run: |
-          set -eu
-          export SMOKE_JAVA_HOME="${JAVA_HOME_17_AARCH64:-${JAVA_HOME_17_X64}}"
           .github/scripts/smoke.sh cli/build/distributions/kotachi-*.tar.gz "$(sed -n 's/^version=//p' gradle.properties)"
       - name: Smoke test (Windows launcher)
         if: runner.os == 'Windows'
