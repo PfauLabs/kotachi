@@ -110,6 +110,7 @@ tasks.test {
     environment("KOTACHI_NO_CACHE", "1")
     inputs.dir(isolated.rootProject.projectDirectory.dir("tests/fixtures"))
     inputs.dir(isolated.rootProject.projectDirectory.dir("tests/fix"))
+    inputs.dir(isolated.rootProject.projectDirectory.dir("tests/clones"))
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

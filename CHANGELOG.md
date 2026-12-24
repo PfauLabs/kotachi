@@ -6,8 +6,18 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `repeated-logic` (`experimental`, `warning`): code that was copied and then changed. It finds functions that are the
+  same but for a few places, code that writes out what an existing function does, and blocks that several functions
+  share, and says what differs, what a shared function would take and where it could go.
+
 ### Changed
 
+- `semantic-clone` compares functions as trees with every name, receiver and type resolved. It now finds copies in one
+  file, shorter ones, and copies that call copies of each other's helpers, so it reports more than before. It leaves
+  functions with annotations that a framework or Java code relies on alone (`FACTS_FORMAT_VERSION` bumped to 31).
+- Messages name a member of a companion by its class, `Parser.clean`, and no longer `Companion.clean`.
 - The GitHub Action is called `kotachi-lint` in the Marketplace. `uses: PfauLabs/kotachi@v<version>` stays the same.
 
 ## [0.12.1] - 2026-12-24

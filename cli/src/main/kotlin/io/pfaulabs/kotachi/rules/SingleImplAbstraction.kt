@@ -1,5 +1,6 @@
 package io.pfaulabs.kotachi.rules
 
+import io.pfaulabs.kotachi.clones.simpleName
 import io.pfaulabs.kotachi.semantic.Decl
 import io.pfaulabs.kotachi.semantic.DeclKind
 import io.pfaulabs.kotachi.semantic.Ref

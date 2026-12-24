@@ -1,0 +1,16 @@
+Copies in one file are found too.
+
+--- src/main/kotlin/demo/Align.kt
+fun align(
++++
+fun again(row: String, by: String): String {
+    val cells = row.split(by).map { it.trim() }.filter { it.isNotEmpty() }
+    val width = cells.maxOfOrNull { it.length } ?: 0
+    return cells.joinToString("\n") { it.padEnd(width) + "|" }
+}
+
+fun align(
+--- src/main/kotlin/demo/Main.kt
+    println(align("a,bb", ","))
++++
+    println(align("a,bb", ",") + again("a", ","))

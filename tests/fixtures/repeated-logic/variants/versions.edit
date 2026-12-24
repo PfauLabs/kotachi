@@ -1,0 +1,18 @@
+Each version of a format has to stay as it is.
+
+--- src/main/kotlin/demo/Durations.kt
+fun minutes(
++++
+fun parseV1(
+--- src/main/kotlin/demo/Durations.kt
+fun hours(
++++
+fun parseV2(
+--- src/main/kotlin/demo/Durations.kt
+fun days(
++++
+fun parseV3(
+--- src/main/kotlin/demo/Main.kt
+minutes("5m"), hours("2h"), days("1d")
++++
+parseV1("5m"), parseV2("2h"), parseV3("1d")

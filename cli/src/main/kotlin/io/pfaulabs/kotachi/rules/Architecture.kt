@@ -24,7 +24,7 @@ internal object PackageCycle : Rule {
 
     override fun check(program: Program): List<Finding> {
         val findings = ArrayList<Finding>()
-        for ([unit, graph] in buildPackageGraphs(program)) {
+        for ([unit, graph] in program.packageGraphs) {
             for (component in stronglyConnected(graph)) {
                 if (component.size < 2) {
                     continue
@@ -40,7 +40,7 @@ internal object PackageCycle : Rule {
     private data class PackageEdge(val unit: String, val fromPackage: String, val toPackage: String)
 
     /** unit -> package -> package -> the first reference that makes the edge. */
-    private fun buildPackageGraphs(program: Program): Map<String, Map<String, Map<String, Ref>>> {
+    fun buildPackageGraphs(program: Program): Map<String, Map<String, Map<String, Ref>>> {
         val edges = TreeMap<String, TreeMap<String, TreeMap<String, Ref>>>()
         for (ref in program.facts.refs) {
             val (unit, fromPackage, toPackage) = packageEdge(program, ref) ?: continue

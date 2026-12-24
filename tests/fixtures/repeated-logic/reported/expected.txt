@@ -1,0 +1,31 @@
+warning[repeated-logic]: `minutes`, `hours`, `days` are the same code but for 2 places
+ --> src/main/kotlin/demo/Durations.kt:4:5
+  |
+4 | fun minutes(text: String): Int? {
+  |     ^^^^^^^
+   = evidence: they share 24 of 26 expressions
+   = evidence: `hours` at src/main/kotlin/demo/Durations.kt:11:5 has `'h'` for `'m'`, `3600` for `60`
+   = evidence: `days` at src/main/kotlin/demo/Durations.kt:18:5 has `'d'` for `'m'`, `86400` for `60`
+   = fix: write the code once, in `Durations.kt`, taking `'m'` (`Char`), `60` (`Int`), and call it from each
+   = legit if: they are alike by chance and will change for different reasons; then say so with `// kotachi-ignore[repeated-logic]: <why they will differ>`
+
+warning[repeated-logic]: `path` writes out what `slug` does
+ --> src/main/kotlin/demo/Slugs.kt:8:18
+  |
+8 |     return "/" + folder.trim().lowercase().replace(" ", "-").replace("_", "-").take(40) + "/" + name
+  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = evidence: `slug` at src/main/kotlin/demo/Slugs.kt:3:5 has the same 10 expressions
+   = fix: call `slug(text = folder)`
+   = legit if: they are alike by chance and will change for different reasons; then say so with `// kotachi-ignore[repeated-logic]: <why they will differ>`
+
+warning[repeated-logic]: `report`, `export` share a block of 30 expressions
+ --> src/main/kotlin/demo/Tables.kt:6:5
+  |
+6 |     val cells = rows.flatMap { it.split(";") }.map { it.trim() }.filter { it.isNotEmpty() }
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = evidence: lines 6-8 of src/main/kotlin/demo/Tables.kt
+   = evidence: the same at src/main/kotlin/demo/Tables.kt:13:5
+   = fix: move it into a function in `Tables.kt` that takes `rows` and returns `body`
+   = legit if: they are alike by chance and will change for different reasons; then say so with `// kotachi-ignore[repeated-logic]: <why they will differ>`
+
+3 findings in 3 files

@@ -1,0 +1,1 @@
+- warning[repeated-logic]: `path` writes out what `slug` does

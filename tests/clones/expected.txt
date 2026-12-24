@@ -1,0 +1,210 @@
+== found/adding.kt
+repeated-logic: `first`, `second` share a block of 21 expressions
+    lines 4-6 of found/adding.kt
+    the same at found/adding.kt:13:5
+    fix: move it into a function in `adding.kt` that takes `items`, `out`
+== found/aliases.kt
+semantic-clone: `second` does exactly what `first` does
+    the same parameters and body at found/aliases.kt:5:5
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `first` instead and delete `second`
+== found/anonymous.kt
+repeated-logic: `first`, `second` share a block of 30 expressions
+    lines 11-14 of found/anonymous.kt
+    the same at found/anonymous.kt:25:13
+    fix: move it into a function in `anonymous.kt` that takes `names`, `seen` and returns `seen`
+== found/callee.kt
+repeated-logic: `quoted`, `wrapped` are the same code but for 1 place
+    they share 24 of 25 expressions
+    `wrapped` at found/callee.kt:12:5 has `wrap` for `quote`
+    fix: write the code once, in `callee.kt`, taking a function for `quote`, and call it from each
+== found/calls.kt
+repeated-logic: `label` writes out what `tag` does
+    `tag` at found/calls.kt:7:20 has the same 15 expressions
+    fix: call `(a + b).tag()`
+repeated-logic: `path` writes out what `Strings.slug` does
+    `Strings.slug` at found/calls.kt:4:9 has the same 10 expressions
+    fix: call `Strings.slug(text = folder)`
+repeated-logic: `title` writes out what `Parser.clean` does
+    `Parser.clean` at found/calls.kt:14:13 has the same 10 expressions
+    fix: call `Parser.clean(text = name)`
+== found/changing.kt
+repeated-logic: `fill`, `report` are the same code but for 1 place
+    they share 18 of 19 expressions
+    `report` at found/changing.kt:11:5 has `"now: $list"` for `message`
+    fix: write the code once, in `changing.kt`, taking a function for `message`, and call it from each
+== found/constants.kt
+repeated-logic: `Ping.route`, `Ports.route` are the same code but for 1 place
+    they share 17 of 18 expressions
+    `Ports.route` at found/constants.kt:14:9 has `Ports.Companion.BASE_ROUTE` for `Ping.Companion.BASE_ROUTE`
+    fix: write the code once, in `constants.kt`, taking `Ping.Companion.BASE_ROUTE` (`String`), and call it from each
+== found/enclosing.kt
+semantic-clone: `Inner.copy` does exactly what `Outer.format` does
+    the same parameters and body at found/enclosing.kt:4:9
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `Outer.format` instead and delete `Inner.copy`
+semantic-clone: `Parser.parse` does exactly what `parse` does
+    the same parameters and body at found/enclosing.kt:19:13
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `parse` from `Parser.parse`
+== found/hidden.kt
+semantic-clone: `Shop.tidy` does exactly what `Store.clean` does
+    the same parameters and body at found/hidden.kt:4:17
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: write it once, in `hidden.kt`, and call it from both
+== found/hierarchy.kt
+repeated-logic: `Indents.check`, `Braces.check` do the same with the members of their classes
+    they share 18 of 18 expressions
+    `Braces.check` at found/hierarchy.kt:26:18 has the same body
+    fix: write the code once, in a class that `Indents`, `Braces` extend, with `config` as its members, and call it from each
+== found/inherited.kt
+repeated-logic: `First.create`, `Second.create` are the same code but for 1 place
+    they share 19 of 20 expressions
+    `Second.create` at found/inherited.kt:18:18 has `"second:"` for `"first:"`
+    fix: write the code once, in `Factory`, taking `"first:"` (`String`), and call it from each
+== found/labels.kt
+semantic-clone: `ReportWriter.write` does exactly what `JsonWriter.write` does
+    the same parameters and body at found/labels.kt:23:9
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: move `JsonWriter.write` out of its class and call it from both
+semantic-clone: `Screen.title` does exactly what `header` does
+    the same parameters and body at found/labels.kt:10:5
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `header` instead and delete `Screen.title`
+== found/loopend.kt
+semantic-clone: `second` does exactly what `first` does
+    the same parameters and body at found/loopend.kt:3:5
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `first` instead and delete `second`
+== found/loops.kt
+repeated-logic: `total`, `weight` share a block of 23 expressions
+    lines 6-7 of found/loops.kt
+    the same at found/loops.kt:15:5
+    fix: move it into a function in `loops.kt` that takes `rows`, `sum` and returns `sum`
+== found/nested.kt
+repeated-logic: `JsonReader.describe`, `JsonWriter.describe` do the same
+    they share 21 of 21 expressions
+    `JsonWriter.describe` at found/nested.kt:15:9 has the same body
+    fix: write the code once, in `nested.kt`, with one `Entry` for all, and call it from each
+== found/nullable.kt
+repeated-logic: `updateSome`, `updateAll` are the same code but for 1 place
+    they share 21 of 22 expressions
+    `updateAll` at found/nullable.kt:12:5 has `null` for `where`
+    fix: write the code once, in `nullable.kt`, taking `where` (`(() -> Boolean)?`), and call it from each
+== found/objects.kt
+repeated-logic: `Names.find`, `Titles.search` are the same code but for 1 place
+    they share 14 of 15 expressions
+    `Titles.search` at found/objects.kt:16:9 has `"b-"` for `"a-"`
+    fix: write the code once, in `objects.kt`, taking `"a-"` (`String`), and call it from each
+== found/operators.kt
+repeated-logic: `Before.show`, `After.show` are the same code but for 1 place
+    they share 19 of 21 expressions
+    `After.show` at found/operators.kt:14:9 has `After.invoke` for `Before.invoke`
+    fix: write the code once, in `operators.kt`, taking a function for `Before.invoke`, and call it from each
+== found/order.kt
+repeated-logic: `afterReset`, `usesNext` are the same code but for 1 place
+    they share 26 of 27 expressions
+    `usesNext` at found/order.kt:15:5 has `next()` for `step`
+    fix: write the code once, in `order.kt`, taking a function for `step`, and call it from each
+== found/outer.kt
+repeated-logic: `Sums.compute`, `Means.compute` are the same code but for 1 place
+    they share 15 of 16 expressions
+    `Means.compute` at found/outer.kt:12:13 has `20` for `10`
+    fix: write the code once, in `Outer`, taking `10` (`Int`), and call it from each
+== found/overrides.kt
+semantic-clone: `Base.second` does exactly what `Base.first` does
+    the same parameters and body at found/overrides.kt:4:14
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: write it once, in `Base`, and call it from both
+== found/pairs.kt
+repeated-logic: `Mails`, `Texts` share 2 functions: `add`, `next`
+    `add` at found/pairs.kt:7:9, 25 expressions: the one at found/pairs.kt:23:9 has the same body
+    `next` at found/pairs.kt:13:9, 20 expressions: the one at found/pairs.kt:29:9 has `"no text"` for `"no mail"`
+    fix: write them once, in a class that `Mails`, `Texts` extend, with `queue`, `sender` as its members, with a parameter for each difference
+== found/partition.kt
+repeated-logic: `first`, `second`, `third` are the same code but for 2 places
+    they share 17 of 19 expressions
+    `second` at found/partition.kt:8:5 has `"b"` for `"a"`
+    `third` at found/partition.kt:14:5 has `"c"` for `"a"`
+    fix: write the code once, in `partition.kt`, taking `"a"` (`String`), `"a"` (`String`), and call it from each
+== found/protected.kt
+repeated-logic: `CharColumn.sqlType`, `TextColumn.sqlType` are the same code but for 1 place
+    they share 20 of 24 expressions
+    `TextColumn.sqlType` at found/protected.kt:20:18 has `"TEXT"` for `"CHAR($width)"`
+    fix: write the code once, in `Column`, taking `"CHAR($width)"` (`String`), and call it from each
+== found/protects.kt
+repeated-logic: `Account.fullName`, `User.fullName` do the same with the members of their classes
+    they share 12 of 12 expressions
+    `User.fullName` at found/repeats.kt:4:9 has the same body
+    fix: write the code once, in a class that `Account`, `User` extend, with `first`, `last` as its members, and call it from each
+repeated-logic: `greeting` writes out what `Account.fullName` does
+    `Account.fullName` at found/protects.kt:4:19 has the same 12 expressions
+    fix: call `a.fullName()` (make it visible there first)
+== found/receiver.kt
+repeated-logic: `Links.links()` writes out what `Links.links(Boolean)` does
+    `Links.links(Boolean)` at found/receiver.kt:5:22 has the same 20 expressions
+    fix: call `links(sorted = true)`
+== found/repeats.kt
+repeated-logic: `greeting` writes out what `User.fullName` does
+    `User.fullName` at found/repeats.kt:4:9 has the same 12 expressions
+    fix: call `user.fullName()`
+repeated-logic: `path` writes out what `slug` does
+    `slug` at found/repeats.kt:7:14 has the same 10 expressions
+    fix: call `slug(text = folder)`
+== found/result.kt
+repeated-logic: `first`, `second` share a block of 26 expressions
+    lines 10-11 of found/result.kt
+    the same at found/result.kt:19:5
+    fix: move it into a function in `result.kt` that takes `rows`, `title` and returns the result
+== found/samefile.kt
+semantic-clone: `Table.pad` does exactly what `align` does
+    the same parameters and body at found/samefile.kt:10:5
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `align` instead and delete `Table.pad`
+== found/samenameB.kt
+semantic-clone: `normalize(String) of samenameB.kt` does exactly what `normalize(String) of samenameA.kt` does
+    the same parameters and body at found/samenameA.kt:3:13
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: write it once, in `found.samename`, and call it from both
+== found/schedules.kt
+repeated-logic: `Daily.sync`, `Weekly.sync` do the same with the members of their classes
+    they share 25 of 25 expressions
+    `Weekly.sync` at found/schedules.kt:23:13 has the same body
+    fix: write the code once, in `schedules.kt`, taking `next` of each, and call it from each
+repeated-logic: `Parser.amount`, `LocalParser.fee` are the same code but for 1 place
+    they share 19 of 20 expressions
+    `LocalParser.fee` at found/schedules.kt:43:9 has `1` for `0`
+    fix: write the code once, in `Parser`, with `marks` as its members, taking `0` (`Int`), and call it from each
+== found/smartcast.kt
+repeated-logic: `show`, `store` share a block of 24 expressions
+    lines 6-7 of found/smartcast.kt
+    the same at found/smartcast.kt:15:5
+    fix: move it into a function in `smartcast.kt` that takes `tags`, `name`
+== found/survivor.kt
+repeated-logic: `wrap` writes out what `align` does
+    `align` at found/survivor.kt:7:5 has the same 12 expressions
+    fix: call `align(text = folder)`
+semantic-clone: `Table.pad` does exactly what `align` does
+    the same parameters and body at found/survivor.kt:7:5
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `align` instead and delete `Table.pad`
+== found/suspends.kt
+repeated-logic: `loadAsync`, `load` are the same code but for 2 places
+    they share 21 of 23 expressions
+    `load` at found/suspends.kt:10:5 has `3` for `4`, `20` for `10`
+    fix: write the code once, in `suspends.kt`, taking `4` (`Int`), `10` (`Int`), and call it from each
+== found/twins.kt
+repeated-logic: `Cats.render`, `Dogs.render` are the same code but for 1 place
+    they share 22 of 23 expressions
+    `Dogs.render` at found/twins.kt:17:9 has `"no dogs"` for `"no cats"`
+    fix: write the code once, in a class that `Cats`, `Dogs` extend, with `cached`, `names` as its members, taking `"no cats"` (`String`), and call it from each
+== found/types.kt
+repeated-logic: `cats`, `dogs` are the same code but for 1 place
+    they share 27 of 27 expressions
+    `dogs` at found/types.kt:12:5 has `Dog` for `Cat`
+    fix: write the code once, in `types.kt`, taking the type `Cat` (`reified`), and call it from each
+== modules/second/Second.kt
+semantic-clone: `formatSecond` does exactly what `formatFirst` does
+    the same parameters and body at modules/first/First.kt:6:5
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: write it once, in `:models`, and call it from both

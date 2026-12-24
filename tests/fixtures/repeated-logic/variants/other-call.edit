@@ -1,0 +1,6 @@
+A `slug` that does something else at the end is not repeated.
+
+--- src/main/kotlin/demo/Slugs.kt
+fun slug(text: String): String = text.trim().lowercase().replace(" ", "-").replace("_", "-").take(40)
++++
+fun slug(text: String): String = text.trim().lowercase().replace(" ", "-").replace("_", "-").takeLast(40)

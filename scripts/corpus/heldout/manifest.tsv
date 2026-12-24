@@ -29,3 +29,9 @@ kediatR	https://github.com/Trendyol/kediatR	5d54d7cc36baf65c82260f03b042e344d62f
 vulnlog	https://github.com/vulnlog/vulnlog	8a110c0d8773f7d1512f312f71fb0f6cae0aee57	yes	
 and-code	https://github.com/yuga-hashimoto/and-code	efc45f72180ad6de1a6d23fa1a97375f6fb16e6e	yes	
 zally	https://github.com/zalando/zally	6846db565d5d7508754516b3aad7a25aa603a9f5	no	Gradle 8.0-rc-1 is older than kotachi supports
+http4k	https://github.com/http4k/http4k	9ebdc16d1a09a9e8ff0e748c199914a68328bb3c	no	kotachi reports compiler errors in its Jetty module
+detekt	https://github.com/detekt/detekt	d8ea649f0970a2b0b2ecdfd5e95d17a700220550	yes	for `semantic-clone` and `repeated-logic` only
+askimo	https://github.com/askimo-ai/askimo	cf552884f79488c99e750457f70bdae269bfc3fa	yes	for `semantic-clone` and `repeated-logic` only
+lissen-android	https://github.com/GrakovNe/lissen-android	03839204d095a6db995c54aba151bbb92dc68f43	no	its Gradle build fails
+pennywiseai-tracker	https://github.com/sarim2000/pennywiseai-tracker	7e41ceb08510534412fdfd0d755b160dda06bf4f	yes	for `semantic-clone` and `repeated-logic` only
+SpamBlocker	https://github.com/aj3423/SpamBlocker	ab4410de068fdffb8b3b10aba47079d11069357e	yes	for `semantic-clone` and `repeated-logic` only

@@ -1,0 +1,3 @@
+- warning[semantic-clone]: `Table.pad` does exactly what `align` does
++ warning[semantic-clone]: `Table.pad` does exactly what `again` does
++ warning[semantic-clone]: `align` does exactly what `again` does

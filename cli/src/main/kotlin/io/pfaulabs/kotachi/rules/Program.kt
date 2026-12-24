@@ -224,6 +224,13 @@ internal class Program(
 
     val unwiredRoots: Roots by lazy { Roots(this) }
 
+    val modules: Modules by lazy { Modules(this) }
+
+    /** unit -> package -> package -> the first reference that makes the edge. */
+    val packageGraphs: Map<String, Map<String, Map<String, Ref>>> by lazy { PackageCycle.buildPackageGraphs(this) }
+
+    val sharedCode: SharedCode by lazy { SharedCode(this) }
+
     /** Declarations production code reaches from its entry points; tests left out. */
     val productionLive: Set<String> by lazy {
         Reachability(this, unwiredRoots).live(includeTests = false, honorSuppressions = true)
@@ -301,6 +308,10 @@ internal class Program(
 
 internal fun Program.parentOf(decl: Decl): Decl? = decl.parent?.let { decls[it] }
 
+/** A member that only an instance of its class can call. */
+internal fun Program.needsInstance(decl: Decl): Boolean =
+    parentOf(decl)?.kind?.let { it != DeclKind.OBJECT && it != DeclKind.COMPANION } == true
+
 internal fun Program.childDecls(key: String): List<Decl> = children[key].orEmpty().mapNotNull { decls[it] }
 
 /** The chain of enclosing declarations, innermost first, not including [decl]. */
@@ -340,9 +351,9 @@ internal fun Program.isEffectivelyPublic(decl: Decl): Boolean {
 internal fun Program.isOutsideApi(decl: Decl): Boolean =
     (units[decl.unit]?.isLibrary == true || decl.unit in usedByExcluded) && isEffectivelyPublic(decl)
 
-/** Short display name: `Outer.member` for members, `name` at top level. */
+/** Short display name: `Outer.member` for members, those of a companion too, `name` at top level. */
 internal fun Program.displayName(decl: Decl): String {
-    val parent = parentOf(decl)
+    val parent = parentOf(decl)?.let { if (it.kind == DeclKind.COMPANION) parentOf(it) else it }
     return if (parent != null) "${parent.name}.${decl.name}" else decl.name
 }
 

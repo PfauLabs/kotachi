@@ -1,12 +1,11 @@
 package io.pfaulabs.kotachi.rules
 
+import io.pfaulabs.kotachi.clones.Node
+import io.pfaulabs.kotachi.clones.Tree
 import io.pfaulabs.kotachi.semantic.Decl
-import io.pfaulabs.kotachi.semantic.DeclKind
-import java.util.TreeMap
-import java.util.TreeSet
 
 /**
- * Functions in different files with the same signature and body once locals are renamed and every other name is
+ * Functions with the same signature and body once locals are renamed and every other name is
  * replaced by the declaration it resolves to: not similar text, the same behavior written twice.
  */
 internal object SemanticClone : Rule {
@@ -15,94 +14,99 @@ internal object SemanticClone : Rule {
         category = "Duplication",
         profile = Profile.SLOP,
         severity = Severity.WARNING,
-        summary = "Functions in different files whose bodies do exactly the same, name for resolved name.",
+        summary = "Functions whose bodies do exactly the same, name for resolved name.",
         fix = "keep one copy where both callers can see it and call it from the other place",
     )
 
     /** Shorter functions coincide by chance, or cost less than sharing them. */
-    private const val MIN_TOKENS = 50
-    private val FIXED_FLAGS = setOf("override", "expect", "actual", "external", "main")
+    private const val MIN_SIZE = 11
+    private const val MIN_LOGIC = 4
 
-    /** The copy to keep: the one most code can see already, then the first. */
-    private val CANONICAL_ORDER = compareBy<Decl>(
-        { listOf("public", "internal").indexOf(it.visibility).let { rank -> if (rank < 0) 2 else rank } },
-        { it.pos },
+    /** Longer ones do not coincide, even when they only put values together. */
+    private const val LONG_SIZE = 16
+    private const val MIN_LONG_LOGIC = 2
+    private val FIXED_FLAGS = setOf("override", "main")
+
+    /** The copy to keep: the one that most code can call already. */
+    private fun canonicalOrder(program: Program): Comparator<Decl> = compareBy(
+        { !program.isOutsideApi(it) },
+        { program.needsInstance(it) },
+        { it.modality != "final" },
+        ::rank,
     )
 
-    override fun check(program: Program): List<Finding> {
-        val groups = TreeMap<String, ArrayList<Decl>>()
-        for (decl in program.decls.values) {
-            decl.body?.takeIf { isCandidate(program, decl) }?.let { groups.getOrPut(it.hash) { ArrayList() } += decl }
+    /** How far a function can be seen; the least is the most. */
+    private fun rank(decl: Decl): Int =
+        listOf("public", "internal").indexOf(decl.visibility).let { if (it < 0) 2 else it }
+
+    override fun check(program: Program): List<Finding> =
+        copies(program).map { [original, copy] -> finding(program, original, copy) }
+
+    /** The functions to keep, each with a copy that this rule reports. */
+    fun copies(program: Program): List<Pair<Tree, Tree>> =
+        program.sharedCode.copies { isCandidate(program, it) }.flatMap { group ->
+            // The other modules may only see the one at the bottom.
+            val order = compareByDescending<Tree> { tree ->
+                group.count { tree.decl.unit in program.modules.visible(it.decl.unit) }
+            }.thenBy(canonicalOrder(program)) { it.decl }.thenByDescending { tree ->
+                group.count { program.canReach(it.decl, tree.decl) }
+            }.thenBy { it }
+            copies(program, group.sortedWith(order))
         }
 
-        return groups.values.flatMap { copies(program, it.sortedWith(CANONICAL_ORDER)) }
-    }
+    private fun hasEnough(root: Node): Boolean = (root.size >= MIN_SIZE && root.logic >= MIN_LOGIC) ||
+        (root.size >= LONG_SIZE && root.logic >= MIN_LONG_LOGIC)
 
-    private fun isCandidate(program: Program, decl: Decl): Boolean = decl.kind == DeclKind.FUN &&
-        (decl.body?.tokens ?: 0) >= MIN_TOKENS &&
-        decl.flags.none { it in FIXED_FLAGS } &&
-        program.isProduction(decl) &&
-        decl.key in program.productionLive
+    /** [tree] is reported with its copies. One that a framework calls has to stay, whatever it repeats. */
+    fun isCandidate(program: Program, tree: Tree): Boolean = hasEnough(tree.root) &&
+        tree.decl.flags.none { it in FIXED_FLAGS } &&
+        tree.decl.annotationUses.all { program.isInertAnnotationName(it.fqName) } &&
+        !program.hasAnyAnnotation(tree.decl, program.models.roots().entryAnnotations())
 
-    private fun copies(program: Program, group: List<Decl>): List<Finding> {
-        val kept = ArrayList<Decl>()
-        val findings = ArrayList<Finding>()
-        for (decl in group) {
-            val original = kept.firstOrNull { canShare(program, it, decl) }
+    private fun copies(program: Program, group: List<Tree>): List<Pair<Tree, Tree>> {
+        val kept = ArrayList<Tree>()
+        val copies = ArrayList<Pair<Tree, Tree>>()
+        for (tree in group) {
+            val original = kept.firstOrNull { canShare(program, it, tree) }
             when {
-                original == null -> kept += decl
+                original == null -> kept += tree
 
                 // Users of a published module call the copy too: it has to stay.
-                !program.isOutsideApi(decl) -> findings += finding(program, original, decl)
+                !program.isOutsideApi(tree.decl) -> copies += original to tree
             }
         }
 
-        return findings
+        return copies
     }
 
-    /** One of the two modules sees the other. Two files of one name are variants of each other (`java16`, a target). */
-    private fun canShare(program: Program, a: Decl, b: Decl): Boolean {
-        if (a.pos.file == b.pos.file || a.fqName == b.fqName) {
-            return false
-        }
-
-        return a.unit == b.unit || sees(program, a.unit, b.unit) || sees(program, b.unit, a.unit)
+    /** There is a place that both can use. Functions of one name in two modules are variants (`java16`, a target). */
+    private fun canShare(program: Program, a: Tree, b: Tree): Boolean {
+        val isVariant = a.decl.fqName == b.decl.fqName && a.decl.unit != b.decl.unit
+        val callsSuper = a.callsSuper && a.owner != b.owner
+        return !isVariant && !callsSuper && program.sharedCode.home(listOf(a, b)) != null
     }
 
-    private fun sees(program: Program, from: String, to: String): Boolean {
-        val seen = TreeSet<String>()
-        val queue = ArrayDeque(listOf(from))
-        while (queue.isNotEmpty()) {
-            val unit = program.units[queue.removeFirst()] ?: continue
-            for (dependency in unit.dependencies) {
-                if (dependency == to) {
-                    return true
-                }
-
-                if (seen.add(dependency)) {
-                    queue.addLast(dependency)
-                }
-            }
-        }
-
-        return false
-    }
-
-    private fun finding(program: Program, original: Decl, copy: Decl): Finding {
-        val name = program.displayName(copy)
-        val originalName = program.displayName(original)
-        val share = if (original.isPrivate) {
-            "move `$originalName` to where both files can see it and call it from both"
+    private fun finding(program: Program, originalTree: Tree, copyTree: Tree): Finding {
+        val original = originalTree.decl
+        val copy = copyTree.decl
+        val [name, originalName] = program.namesOf(listOf(copy, original))
+        val canCall = program.canName(copy, original) && program.canReach(copy, original)
+        val share = if (!canCall || original.modality != "final") {
+            "write it once, ${program.sharedCode.home(listOf(originalTree, copyTree)).orEmpty()}, and call it from both"
+        } else if (program.needsInstance(original) && original.parent !in copyTree.instances) {
+            "move $originalName out of its class and call it from both"
+        } else if (copy.modality != "final" || "operator" in copy.flags || rank(original) > rank(copy)) {
+            "call $originalName from $name"
         } else {
-            "call `$originalName` instead and delete `$name`"
+            "call $originalName instead and delete $name"
         }
         return Finding(
             rule = meta,
             key = copy.key,
-            message = "`$name` does exactly what `$originalName` does",
+            message = "$name does exactly what $originalName does",
             pos = copy.pos,
             evidence = listOf(
-                "the same parameters and body (${copy.body?.tokens ?: 0} tokens) at ${original.pos}",
+                "the same parameters and body at ${original.pos}",
                 "apart from the names of locals, every name in both resolves to the same declaration",
             ),
             fix = share,
