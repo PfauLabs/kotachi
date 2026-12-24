@@ -91,6 +91,11 @@ repeated-logic: `updateSome`, `updateAll` are the same code but for 1 place
     they share 21 of 22 expressions
     `updateAll` at found/nullable.kt:12:5 has `null` for `where`
     fix: write the code once, in `nullable.kt`, taking `where` (`(() -> Boolean)?`), and call it from each
+== found/objects.kt
+repeated-logic: `Names.find`, `Titles.search` are the same code but for 1 place
+    they share 14 of 15 expressions
+    `Titles.search` at found/objects.kt:16:9 has `"b-"` for `"a-"`
+    fix: write the code once, in `objects.kt`, taking `"a-"` (`String`), and call it from each
 == found/operators.kt
 repeated-logic: `Before.show`, `After.show` are the same code but for 1 place
     they share 19 of 21 expressions

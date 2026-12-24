@@ -4,7 +4,7 @@
 
 Code that was copied and then changed: functions that are the same but for a few places, code that writes out what an existing function does, and blocks that several functions share. A bug fixed in one copy stays in the others, and a reader has to compare them line by line to learn what differs. Exact copies of whole functions are [`semantic-clone`](semantic-clone.md) findings.
 
-- **Functions that differ in a few places.** kotachi lines up the two bodies and looks at what is left over: a literal, a property, a type, the function that is called. It reports them only when one function with a few parameters could replace them, and names each difference. Three or more look-alikes are one finding.
+- **Functions that differ in a few places.** kotachi lines up the two bodies and looks at what is left over: a literal, a property, a type, the function that is called. It reports them only when one function with a few parameters could replace them, and names each difference. Three or more look-alikes are one finding, and so are all the functions that two classes share.
 - **Code that repeats an existing function.** The body of a function is written out inside another one that could call it. The fix gives the call.
 - **Blocks that functions share.** The same statements in functions that otherwise do different things, when a function could hold them: it takes few inputs and gives back at most one value.
 
@@ -25,7 +25,8 @@ warning[repeated-logic]: `minutes`, `hours`, `days` are the same code but for 2 
 
 - For functions that differ in a few places, write one function that takes what differs, and call it from the others or put it in their place.
 - Members of two classes that use members of the same names belong in a class that both extend, or in one class that both use.
-- For code that repeats a function, call the function. If it is private in another file, make it visible there first.
+- Members of two objects or companions by one name are two things. The shared function takes them, as the fix says: "taking `next` of each".
+- For code that repeats a function, call the function. If it is private in another file, make it visible there first. If the call would make two packages depend on each other, move the function to a package that both can use.
 - For a shared block, extract it into a function in the place that the fix names, the closest one that all the functions can use.
 
 ## When it stays silent
@@ -39,6 +40,8 @@ Guards are tested under [`tests/fixtures/repeated-logic/variants/`](../../tests/
 - Functions of modules where neither depends on the other, unless both depend on one that knows the same libraries and classes.
 - `ParserV1.parse` beside `ParserV2.parse`: each version of a format has to stay as it is.
 - `@Deprecated`, `expect`, `actual` and `external` functions, `equals`, `hashCode` and `toString`, tests, generated and dead code.
+- A few lines that each put a value under a name, as `put("key", entry.key)`, and constructor calls that differ only in their texts.
+- Mirror images, where one copy has left and right swapped, and functions that mostly set the state of their own class.
 - Short conditions with different numbers or texts, and functions that only hand different arguments to one project function.
 
 Statements in another order are other code to the rule, and so are two ways to write one thing.

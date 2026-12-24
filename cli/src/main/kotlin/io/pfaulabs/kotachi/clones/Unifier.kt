@@ -1,5 +1,6 @@
 package io.pfaulabs.kotachi.clones
 
+import io.pfaulabs.kotachi.semantic.Code
 import io.pfaulabs.kotachi.semantic.CodeKind
 
 /** Lines up code of [a] and [b] and collects what is left over. */
@@ -22,6 +23,7 @@ internal class Unifier(private val a: Tree, private val b: Tree) {
     fun unify(x: Node, y: Node) {
         when {
             x.kind == CodeKind.BLOCK || y.kind == CodeKind.BLOCK -> unifyBlocks(x, y)
+            isSameObject(x, y) -> tally.count(x)
             x.kind != y.kind -> tally.addWhole(x, y)
             x.kind == CodeKind.BIND -> unifyBinds(x, y)
             x.kind == CodeKind.LOCAL -> unifyLocals(x, y)
@@ -140,3 +142,9 @@ internal class Unifier(private val a: Tree, private val b: Tree) {
         }
     }
 }
+
+/** An object is `this` in its own code, and its name where a member of it is imported. */
+private fun isSameObject(x: Node, y: Node): Boolean =
+    x.kind != y.kind && x.name == y.name && Code.UNNAMED !in x.name && OBJECT_KINDS.containsAll(listOf(x.kind, y.kind))
+
+private val OBJECT_KINDS = setOf(CodeKind.THIS, CodeKind.CONSTANT)
