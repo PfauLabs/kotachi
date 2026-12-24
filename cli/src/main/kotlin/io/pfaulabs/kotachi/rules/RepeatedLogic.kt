@@ -124,8 +124,11 @@ private fun ofRepeats(program: Program, repeats: List<Repeat>): Finding {
 private fun ofFamily(program: Program, family: Family): Finding {
     val places = family.differences.params
     val same = when {
-        family.differences.isEmpty() -> "do the same"
-        places.isEmpty() -> "do the same with the members of their classes"
+        places.isEmpty() && family.differences.any { it.need == Need.MEMBER } ->
+            "do the same with the members of their classes"
+
+        places.isEmpty() -> "do the same"
+
         else -> "are the same code but for ${plural(places.size, "place")}"
     }
     return finding(
@@ -141,11 +144,8 @@ private fun ofFamily(program: Program, family: Family): Finding {
                 "`${program.displayName(member.tree.decl)}` at ${member.tree.decl.pos} " +
                     if (differences.isEmpty()) "has the same body" else "has ${listed(differences, MAX_SHOWN)}"
             },
-        fix =
-        "write the code once, ${home(program, family.trees.map { it.nodes }, family.differences)}${taking(
-            family.differences,
-        )}, " +
-            "and call it from each",
+        fix = "write the code once, ${home(program, family.trees.map { it.nodes }, family.differences)}" +
+            "${taking(family.differences)}, and call it from each",
     )
 }
 

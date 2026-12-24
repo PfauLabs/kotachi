@@ -28,11 +28,30 @@ repeated-logic: `total`, `weight` share a block of 23 expressions
     lines 6-7 of found/loops.kt
     the same at found/loops.kt:15:5
     fix: move it into a function in `loops.kt` that takes `rows`, `sum` and returns `sum`
+== found/nested.kt
+repeated-logic: `JsonReader.describe`, `JsonWriter.describe` do the same
+    they share 21 of 21 expressions
+    `JsonWriter.describe` at found/nested.kt:15:9 has the same body
+    fix: write the code once, in `nested.kt`, with one `Entry` for all, and call it from each
+== found/nullable.kt
+repeated-logic: `updateSome`, `updateAll` are the same code but for 1 place
+    they share 21 of 22 expressions
+    `updateAll` at found/nullable.kt:12:5 has `null` for `where`
+    fix: write the code once, in `nullable.kt`, taking `where` (`(() -> Boolean)?`), and call it from each
 == found/order.kt
 repeated-logic: `afterReset`, `usesNext` are the same code but for 1 place
     they share 26 of 27 expressions
     `usesNext` at found/order.kt:15:5 has `next()` for `step`
     fix: write the code once, in `order.kt`, taking a function for `step`, and call it from each
+== found/protected.kt
+repeated-logic: `CharColumn.sqlType`, `TextColumn.sqlType` are the same code but for 1 place
+    they share 20 of 24 expressions
+    `TextColumn.sqlType` at found/protected.kt:20:18 has `"TEXT"` for `"CHAR($width)"`
+    fix: write the code once, in `Column`, taking `"CHAR($width)"` (`String`), and call it from each
+== found/receiver.kt
+repeated-logic: `Links.links()` writes out what `Links.links(Boolean)` does
+    `Links.links(Boolean)` at found/receiver.kt:5:22 has the same 20 expressions
+    fix: call `links(sorted = true)`
 == found/repeats.kt
 repeated-logic: `greeting` writes out what `User.fullName` does
     `User.fullName` at found/repeats.kt:4:9 has the same 12 expressions
@@ -40,6 +59,11 @@ repeated-logic: `greeting` writes out what `User.fullName` does
 repeated-logic: `path` writes out what `slug` does
     `slug` at found/repeats.kt:7:14 has the same 10 expressions
     fix: call `slug(text = folder)`
+== found/result.kt
+repeated-logic: `first`, `second` share a block of 26 expressions
+    lines 10-11 of found/result.kt
+    the same at found/result.kt:19:5
+    fix: move it into a function in `result.kt` that takes `rows`, `title` and returns the result
 == found/samefile.kt
 semantic-clone: `Table.pad` does exactly what `align` does
     the same parameters and body at found/samefile.kt:10:5
