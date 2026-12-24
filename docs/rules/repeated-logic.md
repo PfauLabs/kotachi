@@ -1,6 +1,6 @@
 # repeated-logic
 
-**Profile:** experimental · **Severity:** warning · **Category:** Duplication · **Precision:** TODO
+**Profile:** experimental · **Severity:** warning · **Category:** Duplication · **Precision:** 0.90 (205/229, 95% CI [0.85, 0.93])
 
 Code that was copied and then changed: functions that are the same but for a few places, code that writes out what an existing function does, and blocks that several functions share. A bug fixed in one copy stays in the others, and a reader has to compare them line by line to learn what differs. Exact copies of whole functions are [`semantic-clone`](semantic-clone.md) findings.
 

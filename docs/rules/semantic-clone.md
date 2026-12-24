@@ -1,6 +1,6 @@
 # semantic-clone
 
-**Profile:** slop · **Severity:** warning · **Category:** Duplication · **Precision:** 1.00 (50/50, 95% CI [0.93, 1.00])
+**Profile:** slop · **Severity:** warning · **Category:** Duplication · **Precision:** 0.99 (87/88, 95% CI [0.94, 1.00])
 
 Functions with the same parameters and body once locals are renamed and every other name is replaced by the declaration it resolves to. A copy-paste detector compares text; this compares what the names mean, so renamed locals and comments do not hide a copy, and equal text that calls different functions is not one.
 
