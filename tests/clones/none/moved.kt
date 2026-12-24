@@ -1,26 +1,24 @@
 package none.moved
 
-class Box(val items: MutableList<String>)
-
-fun keep(box: Box): Int {
-    println(box.items.size)
+fun keep(items: List<String>): Int {
+    println(items.size)
     var count = 0
-    for (item in box.items) {
-        if (item.isBlank()) continue
-        count += item.trim().length * 2
-        if (count > 50) break
+    for (item in items) {
+        if (item.isBlank() || item.trim().length > 40) continue
+        count += item.trim().length * 2 + item.count { it == 'a' }
+        if (count > 50 && item.first() != '-') break
     }
     return count
 }
 
 // The loops share statements that jump inside them.
-fun drop(box: Box, limit: Int): List<String> {
+fun drop(items: List<String>, limit: Int): List<String> {
     val out = ArrayList<String>()
     var count = limit
-    for (item in box.items) {
-        if (item.isBlank()) continue
-        count += item.trim().length * 2
-        if (count > 50) break
+    for (item in items) {
+        if (item.isBlank() || item.trim().length > 40) continue
+        count += item.trim().length * 2 + item.count { it == 'a' }
+        if (count > 50 && item.first() != '-') break
         out += item
     }
     return out

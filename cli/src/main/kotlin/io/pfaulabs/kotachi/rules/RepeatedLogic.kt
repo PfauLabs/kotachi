@@ -7,6 +7,7 @@ import io.pfaulabs.kotachi.clones.Need
 import io.pfaulabs.kotachi.clones.Node
 import io.pfaulabs.kotachi.clones.Repeat
 import io.pfaulabs.kotachi.clones.Tree
+import io.pfaulabs.kotachi.clones.canExtendOne
 import io.pfaulabs.kotachi.clones.candidates
 import io.pfaulabs.kotachi.clones.findBlocks
 import io.pfaulabs.kotachi.clones.findFamilies
@@ -37,12 +38,12 @@ internal object RepeatedLogic : Rule {
     private const val PER_ARGUMENT = 2
     private const val PER_CALL = 4
     private const val MIN_IN_OTHER_MODULE = 30
-    private val DISPATCHED = setOf("override", "open", "abstract", "operator")
+    private val DISPATCHED = setOf("override", "operator")
 
     override fun check(program: Program): List<Finding> {
         val code = program.sharedCode
         // One function speaks for its exact copies, which `semantic-clone` reports.
-        val copies = code.copies { SemanticClone.isCandidate(program, it) }.flatMapTo(TreeSet()) { it.drop(1) }
+        val copies = SemanticClone.copies(program).mapTo(TreeSet()) { it.second }
         val pairs = candidates(code.trees.filter { it !in copies }).filter { (a, b) -> code.canShare(listOf(a, b)) }
         val repeats = repeats(program, pairs)
         val explained = repeats.filter { it.host.root.size <= it.size * 2 }.mapTo(TreeSet()) { it.host }
@@ -88,10 +89,14 @@ internal object RepeatedLogic : Rule {
     }
 
     private fun canCall(program: Program, host: Tree, helper: Tree): Boolean {
-        val needsInstance = program.needsInstance(helper.decl) && helper.decl.parent != host.decl.parent &&
-            helper.nodes.none { it.kind == CodeKind.THIS }
-        return !needsInstance && helper.decl.flags.none { it in DISPATCHED } &&
-            helper.decl.unit in program.modules.visible(host.decl.unit)
+        val decl = helper.decl
+        val isInside = program.ancestors(host.decl).any { it.key == decl.parent }
+        val usesInstance = helper.nodes.any { it.kind == CodeKind.THIS && it.name == helper.owner?.key }
+        // An extension in a class takes the class and the receiver: a call from elsewhere names only one.
+        val isExtension = decl.parent != null && helper.params.any { it.name == "receiver" }
+        val isReachable = isInside || (!isExtension && (usesInstance || !program.needsInstance(decl)))
+        return isReachable && decl.modality == "final" && decl.flags.none { it in DISPATCHED } &&
+            decl.unit in program.modules.visible(host.decl.unit)
     }
 }
 
@@ -104,7 +109,9 @@ private fun ofRepeats(program: Program, repeats: List<Repeat>): Finding {
     val [host, helper] = program.namesOf(listOf(first.host.decl, first.helper.decl))
     val call = first.arguments.filterKeys { it != "this" }.map { "${it.key} = ${short(it.value)}" }
     val receiver = first.arguments["this"]?.takeIf { it != "this" }?.let { "${short(it)}." }.orEmpty()
-    val name = first.helper.decl.name
+    val owner = program.parentOf(first.helper.decl)?.takeIf { !program.needsInstance(first.helper.decl) }
+    val isInside = program.ancestors(first.host.decl).any { it.key == owner?.key || it.key == owner?.parent }
+    val name = if (owner == null || isInside) first.helper.decl.name else program.displayName(first.helper.decl)
     val visibility = " (make it visible there first)".takeIf {
         !program.canName(first.host.decl, first.helper.decl)
     }.orEmpty()
@@ -188,7 +195,8 @@ private fun home(program: Program, code: List<List<Node>>, differences: List<Dif
     val owners = trees.mapNotNull { program.parentOf(it.decl) }.distinct()
     val usesInstance = code.any { nodes -> nodes.any { it.kind == CodeKind.THIS && it.name == it.tree.owner?.key } }
     val hasMembers = differences.any { it.need == Need.MEMBER }
-    if (owners.size < 2 || !(usesInstance || hasMembers)) {
+    val needsClass = hasMembers || (usesInstance && canExtendOne(trees))
+    if (owners.size < 2 || !needsClass) {
         return (program.sharedCode.home(trees) ?: "where all can see it") + withClasses
     }
 

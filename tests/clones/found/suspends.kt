@@ -1,5 +1,6 @@
-package none.suspends
+package found.suspends
 
+// Neither needs `suspend` for what they share.
 suspend fun loadAsync(names: List<String>): List<String> {
     val clean = names.map { it.trim() }.filter { it.isNotEmpty() }.sorted()
     println(clean.size.toString().padStart(4) + clean.joinToString())

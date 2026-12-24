@@ -3,10 +3,14 @@ package io.pfaulabs.kotachi.clones
 import io.pfaulabs.kotachi.semantic.CodeKind
 import io.pfaulabs.kotachi.semantic.EXT_PREFIX
 import io.pfaulabs.kotachi.semantic.Pos
+import java.util.TreeMap
 import java.util.TreeSet
 
-/** Checks that make the compiler treat a value as non-null, or of another type, in the code after them. */
-private val CHECKS = Regex("""ext\|kotlin\.(require|check|requireNotNull|checkNotNull|contracts\.contract)|^post!!""")
+/** Functions of the standard library that run a lambda before they return: not `lazy`, sequences or threads. */
+private val EAGER = Regex(
+    """${Regex.escape(EXT_PREFIX)}kotlin\.((collections|text|io)\.)?""" +
+        """(?!(lazy|groupingBy|withDefault|Sequence|Iterable|Iterator|sequence|iterator)(?![\w]))\w+(?![\w.])""",
+)
 
 /** Statements of one function that stand next to each other. */
 internal data class Place(val first: Node, val last: Node) {
@@ -53,26 +57,46 @@ private fun sharesWithLater(place: Place): Boolean {
     }
 }
 
-/** The lambda is for a function of the standard library, which runs it in place, as nearly all of them do. */
-private fun runsNow(lambda: Node): Boolean =
-    lambda.parent?.name?.removePrefix("?.")?.startsWith("${EXT_PREFIX}kotlin.") == true
+/** The lambda is for a function of the standard library that runs it in place. */
+internal fun runsNow(lambda: Node): Boolean =
+    lambda.parent?.let { it.kind == CodeKind.CALL && EAGER.matchesAt(it.name.removePrefix("?."), 0) } == true
 
 /** The code after the statements relies on what they checked: `requireNotNull(x)`, then `x.size`. */
-private fun narrows(place: Place): Boolean {
-    val checks = place.nodes.any { it.kind == CodeKind.THROW || CHECKS.containsMatchIn(it.name) }
-    if (!checks) {
-        return false
-    }
-
-    val used = place.nodes.mapNotNullTo(TreeSet()) { it.local }
+internal fun narrows(place: Place): Boolean {
+    val typesBefore = TreeMap<String, String>()
+    place.nodes.forEach { node -> valueKey(node)?.let { typesBefore.putIfAbsent(it, node.type.orEmpty()) } }
     return place.after.any { node ->
-        node.kind == CodeKind.LOCAL && node.local in used && node.type != place.tree.binder(node.local)?.type
+        val before = valueKey(node)?.let { typesBefore[it] }
+        before != null && before != node.type.orEmpty() && !place.tree.isDeclaredAs(node)
     }
 }
 
-/** The statements end a block with an expression, whose value the code around the block may take. */
-internal fun givesValue(place: Place): Boolean =
-    place.last.parent?.kids?.last() == place.last && place.last.type?.let { it != "kotlin.Unit" } == true
+/** The use has the type of the declaration: a check before the code counts no more, after an assignment. */
+private fun Tree.isDeclaredAs(node: Node): Boolean =
+    node.kind == CodeKind.LOCAL && node.type == binder(node.local)?.type
+
+/** Names a value that the compiler may know more about after a check: a local or a `val`. */
+private fun valueKey(node: Node): String? = if (node.kind == CodeKind.GET) {
+    node.source
+} else {
+    node.local?.takeIf { node.kind == CodeKind.LOCAL }?.toString()
+}
+
+/** The statements end with an expression whose value the code around them takes. */
+internal fun givesValue(place: Place): Boolean = place.last.type !in setOf(null, "kotlin.Unit") && place.last.isTaken()
+
+private fun Node.isTaken(): Boolean {
+    val around = parent
+    val isStatement = around == null || around.kind == CodeKind.FUNCTION || around.kind == CodeKind.LOOP ||
+        (around.kind == CodeKind.BLOCK && around.kids.last() != this)
+    // `lock.withLock { count++ }` gives what the lambda gives.
+    val call = around?.takeIf { it.kind == CodeKind.LAMBDA }?.parent?.takeIf { it.type == kids.lastOrNull()?.type }
+    return when {
+        isStatement -> false
+        around.kind == CodeKind.BLOCK -> around.isTaken()
+        else -> call?.isTaken() ?: true
+    }
+}
 
 /** The locals that the statements bind or change and the code around them uses. */
 internal fun outputs(place: Place): Set<Int> {

@@ -15,7 +15,13 @@ internal fun hashOf(text: String): Long = text.fold(HASH_SEED) { hash, char -> m
  * in the order they come in. [rename] gives another key for a function that has copies.
  */
 internal fun Node.identity(rename: (String) -> String = { it }): Long = within.fold(HASH_SEED) { hash, node ->
-    val name = if (node.kind == CodeKind.CALL) rename(node.name) else node.name
+    val name = if (node.kind ==
+        CodeKind.CALL
+    ) {
+        node.name.takeWhile { it in "?." } + rename(node.name.removePrefix("?."))
+    } else {
+        node.name
+    }
     listOf(
         hashOf(node.kind.id),
         hashOf(name),

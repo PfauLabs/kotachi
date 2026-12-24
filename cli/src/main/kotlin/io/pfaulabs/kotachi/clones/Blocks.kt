@@ -67,7 +67,8 @@ private fun settle(best: Run, runs: List<Run>, canShare: (List<Tree>) -> Boolean
 
         val run = runs(best.a.tree, place.tree).firstOrNull { it.a == best.a && it.b.isSame(place) } ?: continue
         val all = differences.with(run.shared.differences)
-        if (listOf(run, best).all { isWorthIt(it.shared, all, it.output) }) {
+        val isWorthIt = listOf(run, best).all { isWorthIt(it.shared, all, it.output) }
+        if (isWorthIt && canHold((places + place).map { it.tree }.distinct(), all)) {
             differences = all
             others += run
             places += run.b
@@ -123,25 +124,31 @@ private fun parts(stretch: List<Aligned>): List<List<Aligned>> = (stretch.size d
 private fun judge(part: List<Aligned>): Run? {
     val a = Place(part.first().a, part.last().a)
     val b = Place(part.first().b, part.last().b)
-    val outputsA = outputs(a)
-    val outputsB = outputs(b)
-    val givesOne = listOf(outputsA to a, outputsB to b)
-        .all { (outputs, place) -> outputs.size + (if (givesValue(place)) 1 else 0) <= 1 }
     // All of both functions: they are a family or nothing.
     val isWhole = listOf(a, b).all { it.statements == it.tree.statements }
     val isMovable = canMove(a, b) && canMove(b, a)
-    if (!givesOne || isWhole || !isMovable) {
+    if (isWhole || !isMovable || !givesOne(a, b)) {
         return null
     }
 
     val unifier = Unifier(a.tree, b.tree)
     part.forEach { unifier.unify(it.a, it.b) }
     val shared = unifier.shared
-    val output = outputsA.singleOrNull()
+    val outputA = outputs(a).singleOrNull()
+    val outputB = outputs(b).singleOrNull()
     val pairs = shared.inputs.toMap() + shared.bound
-    val isSameOutput = output == null || outputsB.isEmpty() || pairs[output] == outputsB.single()
-    val name = output?.let { a.tree.localName(it) } ?: outputsB.singleOrNull()?.let { b.tree.localName(it) }
-    return Run(a, b, shared, name).takeIf { isSameOutput && isWorthIt(shared, shared.differences, name) }
+    val isSameOutput = outputA == null || outputB == null || pairs[outputA] == outputB
+    val name = outputA?.let { a.tree.localName(it) } ?: outputB?.let { b.tree.localName(it) }
+    val isGood = isSameOutput && isWorthIt(shared, shared.differences, name) &&
+        canHold(listOf(a.tree, b.tree), shared.differences)
+    return Run(a, b, shared, name).takeIf { isGood }
+}
+
+/** Neither needs more than one thing of the statements, nor one of them their value and the other a local. */
+private fun givesOne(a: Place, b: Place): Boolean {
+    val outputs = listOf(a, b).map { outputs(it).size }
+    val isValue = givesValue(a) || givesValue(b)
+    return outputs.all { it <= if (isValue) 0 else 1 }
 }
 
 /** What moves away has to be worth a function, and at each place a call with what goes in and out. */

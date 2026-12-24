@@ -11,7 +11,6 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaClassInitializerSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassKind
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassLikeSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
-import org.jetbrains.kotlin.analysis.api.symbols.KaClassifierSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaDeclarationSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaDestructuringDeclarationSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
@@ -259,33 +258,6 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
         val file = if (filePrivate) "@${sourceIndex.relPath(element.containingKtFile)}" else ""
 
         return "$unitId|$tag|$id$signature$file"
-    }
-
-    private fun KaSession.signatureOf(symbol: KaDeclarationSymbol): String = when (symbol) {
-        is KaFunctionSymbol -> {
-            val typeParameters =
-                symbol.typeParameters.takeIf { it.isNotEmpty() }?.joinToString(",", "<", ">") { parameter ->
-                    val bounds = parameter.upperBounds.map { renderType(it) }.filter { it != "kotlin.Any?" }
-                    if (bounds.isEmpty()) {
-                        parameter.name.asString()
-                    } else {
-                        "${parameter.name.asString()}:${bounds.joinToString("&")}"
-                    }
-                }.orEmpty()
-            val receiver = symbol.receiverParameter?.returnType?.let { "[${renderType(it)}]" }.orEmpty()
-            val params = symbol.valueParameters.joinToString(",") {
-                (if (it.isVararg) "vararg " else "") + renderType(it.returnType)
-            }
-            "$typeParameters$receiver($params)"
-        }
-
-        is KaCallableSymbol -> symbol.receiverParameter?.returnType?.let { "[${renderType(it)}]" }.orEmpty()
-
-        is KaClassifierSymbol,
-        is KaClassInitializerSymbol,
-        is KaDestructuringDeclarationSymbol,
-        is KaScriptSymbol,
-        -> ""
     }
 
     private fun KaSession.flags(element: KtDeclaration, symbol: KaDeclarationSymbol): List<String> {

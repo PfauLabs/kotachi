@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * Bumped on every change to the shape or meaning of [ProgramFacts]. Facts with another
  * version are never read: they come from another kotachi and are treated as absent.
  */
-const val FACTS_FORMAT_VERSION = 26
+const val FACTS_FORMAT_VERSION = 27
 
 /** Prefix on [Ref.to], [Decl.overrides], [Decl.supertypes], and [Frame.callee] for targets outside the project. */
 const val EXT_PREFIX = "ext|"
@@ -603,6 +603,9 @@ enum class CodeKind(val id: String) {
     LAZY("lazy"),
     ASSIGN("assign"),
     TYPE("type"),
+
+    /** `is A` and `in x` of a `when` branch. */
+    PATTERN("pattern"),
     LAMBDA("lambda"),
     IF("if"),
     WHEN("when"),
@@ -659,5 +662,8 @@ data class Code(
 
         /** In a label, before the name of something that has no key: a member of an object written in a function. */
         const val UNNAMED = "??"
+
+        /** A [CodeKind.TYPE] under a call of an inline function that asks for its type arguments at run time. */
+        const val REIFIED = "reified"
     }
 }

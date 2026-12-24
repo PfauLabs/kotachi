@@ -348,9 +348,9 @@ internal fun Program.isEffectivelyPublic(decl: Decl): Boolean {
 internal fun Program.isOutsideApi(decl: Decl): Boolean =
     (units[decl.unit]?.isLibrary == true || decl.unit in usedByExcluded) && isEffectivelyPublic(decl)
 
-/** Short display name: `Outer.member` for members, `name` at top level. */
+/** Short display name: `Outer.member` for members, those of a companion too, `name` at top level. */
 internal fun Program.displayName(decl: Decl): String {
-    val parent = parentOf(decl)
+    val parent = parentOf(decl)?.let { if (it.kind == DeclKind.COMPANION) parentOf(it) else it }
     return if (parent != null) "${parent.name}.${decl.name}" else decl.name
 }
 

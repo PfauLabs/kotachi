@@ -16,7 +16,7 @@ private const val STOP = 5
 /** What a function does by itself rather than what it is made of. */
 private val LOGIC = setOf(
     CodeKind.CALL, CodeKind.OPERATOR, CodeKind.LAZY, CodeKind.ASSIGN, CodeKind.IF, CodeKind.WHEN, CodeKind.LOOP,
-    CodeKind.THROW, CodeKind.OTHER,
+    CodeKind.THROW, CodeKind.PATTERN, CodeKind.OTHER,
 )
 private val WEIGHTLESS = setOf(
     CodeKind.FUNCTION,
@@ -28,6 +28,9 @@ private val WEIGHTLESS = setOf(
     CodeKind.THIS,
     CodeKind.LAMBDA,
 )
+
+internal const val SUSPEND = "suspend"
+private val CONTEXTS = setOf(SUSPEND, "composable")
 
 /** What copies tend to change. */
 private val VARYING = setOf(CodeKind.LITERAL, CodeKind.CONSTANT, CodeKind.TYPE)
@@ -99,8 +102,8 @@ internal class Node(val tree: Tree, val index: Int, private val code: Code, val 
     }
 }
 
-/** The class of a member function and the class it extends, if that is another one than `Any`. */
-internal data class Owner(val key: String, val base: String?)
+/** The class of a member function, and the class it extends if that is another one than `Any`. */
+internal data class Owner(val key: String, val base: String?, val canExtend: Boolean)
 
 /** The [Code] of a function, ready to be compared. */
 internal class Tree(val decl: Decl, private val code: Code, val owner: Owner? = null) : Comparable<Tree> {
@@ -110,7 +113,9 @@ internal class Tree(val decl: Decl, private val code: Code, val owner: Owner? = 
     val params: List<Node> = root.kids.takeWhile { it.kind == CodeKind.BIND }
     val statements: List<Node> = root.kids.drop(params.size)
     val callsSuper: Boolean = nodes.any { it.kind == CodeKind.SUPER }
-    val isSuspend: Boolean = root.name.startsWith("suspend")
+
+    /** What a caller has to be too: `suspend`, `composable`. */
+    val context: Set<String> = root.name.split(' ').filterTo(sortedSetOf()) { it in CONTEXTS }
 
     /** Where each local gets its name. */
     private val binders: Map<Int, Node> =
@@ -118,7 +123,8 @@ internal class Tree(val decl: Decl, private val code: Code, val owner: Owner? = 
 
     /** Locals that can have another value later: they are assigned, or a delegate gives it. */
     private val changing: Set<Int> = nodes.mapNotNullTo(sortedSetOf()) { it.assigned } +
-        nodes.filter { it.kind == CodeKind.LET && it.name.endsWith(" by") }.mapNotNull { it.kids.last().local }
+        nodes.filter { it.kind == CodeKind.LET && " by " in " ${it.name}" }
+            .mapNotNull { let -> let.kids.firstOrNull { it.kind == CodeKind.BIND }?.local }
 
     private fun read(code: Code): List<Node> {
         val count = code.nodes.size / Code.NODE_FIELDS

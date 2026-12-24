@@ -1,12 +1,14 @@
 package none.delegates
 
 class Client {
-    fun send(path: String, body: String, retries: Int, isUrgent: Boolean): Int =
-        path.length + body.length + retries + if (isUrgent) 1 else 0
+    fun send(path: String, body: String, isUrgent: Boolean): Int = path.length + body.length + if (isUrgent) 1 else 0
 
-    fun create(id: String): Int = send("/create/" + id.trim(), "id=" + id.lowercase() + "&kind=new", 3, true)
+    // `send` is the shared code already.
+    fun create(id: String, kind: String): Int =
+        send("/items/" + id.trim().lowercase(), "id=" + id.trim() + "&kind=" + kind.trim().lowercase(), true)
 
-    fun delete(id: String): Int = send("/delete/" + id.trim(), "id=" + id.lowercase() + "&kind=old", 5, false)
+    fun delete(id: String, kind: String): Int =
+        send("/items/" + id.trim().lowercase(), "id=" + id.trim() + "&kind=" + kind.trim().lowercase(), false)
 }
 
 fun main() {

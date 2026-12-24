@@ -87,7 +87,8 @@ private fun gather(center: Tree, others: Set<Tree>, canShare: (List<Tree>) -> Bo
         val all = differences.with(likeness.differences)
         val least = minOf(shared, likeness.size)
         val isServed = least >= PER_COST_GROUP * all.totalCost() && inputs + all.params.size <= MAX_PARAMS
-        if (isServed && canShare(listOf(center) + members.map { it.tree } + tree)) {
+        val trees = listOf(center) + members.map { it.tree } + tree
+        if (isServed && canShare(trees) && canHold(trees, all)) {
             differences = all
             shared = least
             members += Family.Member(tree, likeness.differences)

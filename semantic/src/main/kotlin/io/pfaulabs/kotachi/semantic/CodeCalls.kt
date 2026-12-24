@@ -1,6 +1,7 @@
 package io.pfaulabs.kotachi.semantic
 
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.isAncestor
 import org.jetbrains.kotlin.analysis.api.resolution.KaExplicitReceiverValue
 import org.jetbrains.kotlin.analysis.api.resolution.KaFunctionCall
 import org.jetbrains.kotlin.analysis.api.resolution.KaImplicitReceiverValue
@@ -8,18 +9,17 @@ import org.jetbrains.kotlin.analysis.api.resolution.KaReceiverValue
 import org.jetbrains.kotlin.analysis.api.resolution.KaSimpleCall
 import org.jetbrains.kotlin.analysis.api.resolution.KaSmartCastedReceiverValue
 import org.jetbrains.kotlin.analysis.api.resolution.successfulFunctionCallOrNull
-import org.jetbrains.kotlin.analysis.api.resolution.successfulVariableAccessCall
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaClassKind
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassLikeSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
-import org.jetbrains.kotlin.analysis.api.symbols.KaEnumEntrySymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaNamedClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaNamedFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaReceiverParameterSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
-import org.jetbrains.kotlin.analysis.api.symbols.KaTypeParameterSymbol
-import org.jetbrains.kotlin.analysis.api.symbols.KaVariableSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtExpression
@@ -53,9 +53,13 @@ internal fun FunctionReader.call(element: KtCallExpression, whole: KtQualifiedEx
     }
 
     // A value or a local function that is called.
-    val label = safe(whole) + if (call == null) "unresolved" else "invoke"
+    val label = safe(whole) + if (call == null) "unresolved" else "invoke " + names.keyOf(call.symbol).orEmpty()
     builder.node(CodeKind.CALL, label, at, builder.typeOf(at)) {
-        (callee as? KtSimpleNameExpression)?.let { name(it, whole) } ?: readAll(listOf(callee))
+        // `a.block()` is `block` called on `a`, and `a.handler()` the handler of `a`.
+        val receiver = call?.extensionReceiver
+        (callee as? KtSimpleNameExpression)?.let { name(it, whole.takeIf { receiver == null }) }
+            ?: readAll(listOf(callee))
+        receiver?.let { receiver(it, at) }
         readAll(arguments)
     }
 }
@@ -68,10 +72,15 @@ private fun FunctionReader.namedCall(
 ) {
     val created = (call.symbol as? KaConstructorSymbol)?.let { names.classOf(it) }
     val name = (call.symbol as? KaNamedFunctionSymbol)?.name?.asString().orEmpty()
-    val key = sign + (names.keyOf(created ?: call.symbol) ?: (Code.UNNAMED + name))
+    val key = sign + (names.keyOf(created ?: call.symbol) ?: (Code.UNNAMED + name)) +
+        if (created != null) names.signatureOf(call.symbol) else ""
     builder.node(if (created != null) CodeKind.NEW else CodeKind.CALL, key, at, builder.typeOf(at)) {
         receivers(call, at)
         readAll(arguments)
+        val isReified = with(session) { call.symbol.typeParameters.any { it.isReified } }
+        if (isReified) {
+            builder.node(CodeKind.TYPE, Code.REIFIED, at)
+        }
     }
 }
 
@@ -95,7 +104,10 @@ private fun FunctionReader.instance(symbol: KaSymbol, type: KaType?, at: PsiElem
         builder.local(CodeKind.LOCAL, "", at, CodeLocal(local, type))
     } else {
         val key = (symbol as? KaClassSymbol)?.let { names.keyOf(it) } ?: Code.UNNAMED
-        builder.node(CodeKind.THIS, key, at, type)
+        // Outside of an object, `import Strings.pad` makes it the receiver.
+        val isImported = (symbol as? KaClassSymbol)?.classKind == KaClassKind.OBJECT &&
+            symbol.psi?.isAncestor(builder.function) != true
+        builder.node(if (isImported) CodeKind.CONSTANT else CodeKind.THIS, key, at, type)
     }
 }
 
@@ -105,40 +117,8 @@ internal fun FunctionReader.thisExpression(element: KtThisExpression): Boolean {
     return true
 }
 
-internal fun FunctionReader.localOf(symbol: KaSymbol): Int? = names.ownerOf(symbol)?.let { builder.localOf(it) }
-
-/** `x`, or `a.x` as [whole]. */
-internal fun FunctionReader.name(element: KtSimpleNameExpression, whole: KtQualifiedExpression?) {
-    val at = whole ?: element
-    val symbol = names.symbolOf(element)
-    val local = symbol?.let { localOf(it) }
-    val key = symbol?.let { names.keyOf(it) }
-    when {
-        local != null -> builder.local(CodeKind.LOCAL, "", at, CodeLocal(local, builder.typeOf(at)))
-
-        symbol is KaTypeParameterSymbol ->
-            builder.node(CodeKind.TYPE, builder.normalized(symbol.name.asString()), at)
-
-        key == null -> node(CodeKind.OTHER, Code.UNNAMED + element.text, at, listOf(whole?.receiverExpression))
-
-        symbol is KaEnumEntrySymbol -> node(CodeKind.CONSTANT, key, at)
-
-        symbol is KaClassLikeSymbol -> className(symbol, key, at)
-
-        symbol is KaVariableSymbol -> {
-            val access = with(session) { element.resolveToCall()?.successfulVariableAccessCall() }
-            val kind = names.kindOf(symbol)
-            builder.node(kind, safe(whole) + key, at, builder.typeOf(at)) {
-                access?.takeIf { kind != CodeKind.CONSTANT }?.let { receivers(it, at) }
-            }
-        }
-
-        else -> node(CodeKind.OTHER, "reference $key", at)
-    }
-}
-
-internal fun FunctionReader.className(symbol: KaClassLikeSymbol, key: String, at: KtExpression) {
-    val isObject = (symbol as? KaClassSymbol)?.classKind?.isObject == true
-    val label = if (isObject) key else symbol.classId?.asFqNameString() ?: key
-    node(if (isObject) CodeKind.CONSTANT else CodeKind.TYPE, label, at)
+/** Null for a member of a class that is written in the function: each instance has one. An `object :` is only one. */
+internal fun FunctionReader.localOf(symbol: KaSymbol): Int? {
+    val isMember = symbol is KaCallableSymbol && with(session) { symbol.containingDeclaration } is KaNamedClassSymbol
+    return if (isMember) null else names.ownerOf(symbol)?.let { builder.localOf(it) }
 }

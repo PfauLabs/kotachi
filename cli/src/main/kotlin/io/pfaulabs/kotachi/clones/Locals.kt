@@ -10,6 +10,7 @@ private val STATEMENT_PARTS = setOf(
     CodeKind.ENTRY,
     CodeKind.ARGUMENT,
     CodeKind.TYPE,
+    CodeKind.PATTERN,
 )
 
 /** Which locals of two copies stand for one another. */
@@ -43,5 +44,5 @@ internal class Locals {
 
     /** Whether a lambda can hold the code. */
     private fun canBePassed(node: Node, inner: Set<Int>): Boolean = node.kind !in STATEMENT_PARTS &&
-        !node.jumpsOut() && !node.within.isTied() && node.changedLocals().none { it in inner }
+        !node.isTarget && !node.jumpsOut() && !node.within.isTied() && node.changedLocals().none { it in inner }
 }

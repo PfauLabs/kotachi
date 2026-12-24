@@ -1,9 +1,14 @@
 package io.pfaulabs.kotachi.semantic
 
 import com.intellij.psi.PsiElement
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
+import org.jetbrains.kotlin.analysis.api.renderer.types.KaExpandedTypeRenderingMode
+import org.jetbrains.kotlin.analysis.api.renderer.types.impl.KaTypeRendererForSource
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaJavaFieldSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaKotlinPropertySymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
@@ -18,11 +23,17 @@ import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtSimpleNameExpression
+import org.jetbrains.kotlin.types.Variance
 import java.util.IdentityHashMap
 import java.util.TreeMap
 
 /** Annotations of types, the marks of Java types, and the packages of anonymous objects: they tell no code apart. */
-private val TYPE_MARKS = Regex("""@[\w.]+(\([^)]*\))? |!|[\w.]+(?=\.`<anonymous>`)""")
+private val TYPE_MARKS = Regex("""@(?![\w.]*\bComposable\b)[\w.]+(\([^)]*\))? |!|[\w.]+(?=\.`<anonymous>`)""")
+
+@OptIn(KaExperimentalApi::class)
+private val EXPANDED = KaTypeRendererForSource.WITH_QUALIFIED_NAMES.with {
+    expandedTypeRenderingMode = KaExpandedTypeRenderingMode.RENDER_EXPANDED_TYPE
+}
 
 /** Of the fields of a node, where its end is. */
 private const val END = 3
@@ -41,6 +52,15 @@ internal class CodeBuilder(private val session: KaSession, val function: KtNamed
     private val locals = IdentityHashMap<PsiElement, Int>() // determinism: lookup only
     private val receivers = IdentityHashMap<PsiElement, Int>() // determinism: lookup only
     private val typeParameters = function.typeParameters.mapNotNull { it.name }
+
+    /** Those of the classes around, with the types they have to be: `T` of two classes may be different things. */
+    private val classTypeParameters: List<Pair<String, String>> = with(session) {
+        generateSequence(function.symbol.containingDeclaration) { it.containingDeclaration }
+            .filterIsInstance<KaClassSymbol>().flatMap { it.typeParameters }
+            .map { it.name.asString() to boundsOf(it) }
+            .filter { [_, bounds] -> bounds.isNotEmpty() }
+            .map { [name, bounds] -> name to "$name:$bounds" }.toList()
+    }
     private val start = function.textRange.startOffset
 
     fun build(pos: Pos): Code = Code(labels.all, types.all, localNames, nodes, function.text, pos.line, pos.col)
@@ -72,13 +92,16 @@ internal class CodeBuilder(private val session: KaSession, val function: KtNamed
 
     fun receiverOf(owner: PsiElement): Int? = receivers[owner]
 
-    /** The type with the function's own type parameters by their position. */
-    fun normalized(type: String): String =
-        typeParameters.foldIndexed(type.replace(TYPE_MARKS, "")) { index, text, name ->
-            text.replace(Regex("(?<![\\w.])${Regex.escape(name)}(?![\\w.])")) { "$" + index }
+    /** The type with the function's own type parameters by their position, and those of the class with their bounds. */
+    fun normalized(type: String): String {
+        val own = typeParameters.mapIndexed { index, name -> name to "$$index" }
+        return (own + classTypeParameters).fold(type.replace(TYPE_MARKS, "")) { text, [name, shown] ->
+            text.replace(Regex("(?<![\\w.])${Regex.escape(name)}(?![\\w.:])")) { shown }
         }
+    }
 
-    fun shown(type: KaType): String = normalized(with(session) { renderType(type.fullyExpandedType) })
+    /** What the type is, whatever alias the code has for it: `IllegalArgumentException` is one of Java's. */
+    fun shown(type: KaType): String = normalized(with(session) { type.render(EXPANDED, Variance.INVARIANT) })
 
     fun typeOf(element: PsiElement): KaType? = (element as? KtExpression)?.let { with(session) { it.expressionType } }
 }
@@ -103,8 +126,16 @@ internal class CodeNames(
     /** The key, or `self` for a recursive call: copies call themselves. */
     fun keyOf(symbol: KaSymbol): String? {
         val target = symbolResolver.targetOf(session, symbol)?.key
-        return if (target == self) "self" else target
+        return when {
+            target == self -> "self"
+            target?.startsWith(EXT_PREFIX) == true -> target + signatureOf(symbol)
+            else -> target
+        }
     }
+
+    /** `(kotlin.Int)` for a function or a constructor. */
+    fun signatureOf(symbol: KaSymbol): String =
+        (symbol as? KaFunctionSymbol)?.let { with(session) { signatureOf(it) } }.orEmpty()
 
     fun symbolOf(element: KtElement): KaSymbol? = with(session) {
         // The Analysis API throws on some synthetic references.
@@ -146,7 +177,8 @@ internal class CodeNames(
         val hasField = symbol is KaKotlinPropertySymbol && !symbol.isDelegated &&
             symbol.modality == KaSymbolModality.FINAL && symbol.getter?.isNotDefault != true
         // Android's resource ids are not final in some builds, and still never change.
-        val isResource = symbol.callableId?.className?.pathSegments()?.first()?.asString() == "R"
+        val isResource =
+            symbol is KaJavaFieldSymbol && symbol.callableId?.className?.pathSegments()?.first()?.asString() == "R"
         return (symbol.isVal && (hasField || symbol is KaJavaFieldSymbol)) || isResource
     }
 }

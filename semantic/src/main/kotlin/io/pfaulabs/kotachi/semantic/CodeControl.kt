@@ -3,6 +3,7 @@ package io.pfaulabs.kotachi.semantic
 import com.intellij.psi.PsiElement
 import org.jetbrains.kotlin.idea.references.mainReference
 import org.jetbrains.kotlin.lexer.KtTokens
+import org.jetbrains.kotlin.psi.KtAnnotatedExpression
 import org.jetbrains.kotlin.psi.KtArrayAccessExpression
 import org.jetbrains.kotlin.psi.KtBinaryExpression
 import org.jetbrains.kotlin.psi.KtBinaryExpressionWithTypeRHS
@@ -10,6 +11,8 @@ import org.jetbrains.kotlin.psi.KtBlockExpression
 import org.jetbrains.kotlin.psi.KtBreakExpression
 import org.jetbrains.kotlin.psi.KtConstantExpression
 import org.jetbrains.kotlin.psi.KtContinueExpression
+import org.jetbrains.kotlin.psi.KtDeclarationWithBody
+import org.jetbrains.kotlin.psi.KtDoWhileExpression
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtExpressionWithLabel
@@ -24,6 +27,8 @@ import org.jetbrains.kotlin.psi.KtPrefixExpression
 import org.jetbrains.kotlin.psi.KtReturnExpression
 import org.jetbrains.kotlin.psi.KtThrowExpression
 import org.jetbrains.kotlin.psi.KtUnaryExpression
+import org.jetbrains.kotlin.psi.KtWhenConditionInRange
+import org.jetbrains.kotlin.psi.KtWhenConditionIsPattern
 import org.jetbrains.kotlin.psi.KtWhenEntry
 import org.jetbrains.kotlin.psi.KtWhenExpression
 import org.jetbrains.kotlin.psi.KtWhileExpressionBase
@@ -34,19 +39,6 @@ internal fun FunctionReader.control(element: PsiElement): Boolean {
 
         is KtIfExpression ->
             node(CodeKind.IF, "", element, listOf(element.condition, element.then, element.`else`))
-
-        is KtWhenExpression -> {
-            val subject = element.subjectVariable ?: element.subjectExpression
-            node(CodeKind.WHEN, if (subject == null) "" else "subject", element, listOf(subject) + element.entries)
-        }
-
-        is KtWhenEntry ->
-            node(
-                CodeKind.ENTRY,
-                "${element.conditions.size}",
-                element,
-                element.conditions.toList() + element.guard + element.expression,
-            )
 
         is KtReturnExpression -> {
             val depth = depthOf(element)
@@ -60,7 +52,37 @@ internal fun FunctionReader.control(element: PsiElement): Boolean {
         is KtThrowExpression ->
             builder.node(CodeKind.THROW, "", element) { readAll(listOf(element.thrownExpression)) }
 
-        else -> return loop(element)
+        else -> return loop(element) || choice(element)
+    }
+    return true
+}
+
+/** A `when` and its parts. */
+private fun FunctionReader.choice(element: PsiElement): Boolean {
+    when (element) {
+        is KtWhenExpression -> {
+            val subject = element.subjectVariable ?: element.subjectExpression
+            node(CodeKind.WHEN, if (subject == null) "" else "subject", element, listOf(subject) + element.entries)
+        }
+
+        is KtWhenEntry ->
+            node(
+                CodeKind.ENTRY,
+                "${element.conditions.size}",
+                element,
+                element.conditions.toList() + element.guard + element.expression,
+            )
+
+        is KtWhenConditionIsPattern ->
+            node(CodeKind.PATTERN, if (element.isNegated) "!is" else "is", element, listOf(element.typeReference))
+
+        is KtWhenConditionInRange -> {
+            val sign = element.operationReference
+            val label = listOfNotNull(sign.text, names.targetOf(sign)).joinToString(" ")
+            node(CodeKind.PATTERN, label, element, listOf(element.rangeExpression))
+        }
+
+        else -> return false
     }
     return true
 }
@@ -74,7 +96,9 @@ private fun FunctionReader.loop(element: PsiElement): Boolean {
         }
 
         is KtWhileExpressionBase -> builder.node(CodeKind.LOOP, element.node.elementType.toString(), element) {
-            readAll(listOf(element.condition, element.body))
+            // The condition of `do` uses what the body declares.
+            val parts = listOf(element.condition, element.body)
+            readAll(if (element is KtDoWhileExpression) parts.reversed() else parts)
         }
 
         else -> return false
@@ -86,18 +110,22 @@ private fun FunctionReader.loop(element: PsiElement): Boolean {
 private fun FunctionReader.depthOf(jump: KtReturnExpression): Int? {
     val target = with(session) { jump.getTargetLabel()?.mainReference?.resolveToSymbol()?.psi }
     val around = functionsAround(jump, builder.function)
-    return around.indexOfFirst { it == target || (target == null && it is KtNamedFunction) }.takeIf { it >= 0 }
+    return around.indexOfFirst { it == target || (target == null && it !is KtFunctionLiteral) }.takeIf { it >= 0 }
 }
 
 private fun functionsAround(element: PsiElement, function: KtNamedFunction): List<PsiElement> =
     generateSequence(element.parent) { it.parent }.takeWhile { it != function }
-        .filter { it is KtFunctionLiteral || it is KtNamedFunction }.toList()
+        .filter { it is KtDeclarationWithBody }.toList()
 
 /** How many loops a `break` or `continue` leaves before its own. */
 private fun depthOf(jump: KtExpressionWithLabel): Int {
     val label = jump.getLabelName()
     return generateSequence(jump.parent) { it.parent }.filterIsInstance<KtLoopExpression>()
-        .indexOfFirst { label == null || label == (it.parent as? KtLabeledExpression)?.getLabelName() }
+        .indexOfFirst { loop ->
+            val marks = generateSequence(loop.parent) { it.parent }
+                .takeWhile { it is KtLabeledExpression || it is KtAnnotatedExpression }
+            label == null || marks.any { (it as? KtLabeledExpression)?.getLabelName() == label }
+        }
 }
 
 private val LAZY_OPERATORS = setOf(KtTokens.ANDAND, KtTokens.OROR, KtTokens.ELVIS)
@@ -162,7 +190,7 @@ private fun FunctionReader.unary(element: KtUnaryExpression) {
         isPrefix && operand is KtConstantExpression -> node(CodeKind.LITERAL, element.text, element)
 
         element.operationToken == KtTokens.PLUSPLUS || element.operationToken == KtTokens.MINUSMINUS ->
-            node(CodeKind.ASSIGN, text, element, listOf(operand))
+            node(CodeKind.ASSIGN, listOfNotNull(text, names.targetOf(sign)).joinToString(" "), element, listOf(operand))
 
         else -> operator(text, element, listOf(operand), sign)
     }

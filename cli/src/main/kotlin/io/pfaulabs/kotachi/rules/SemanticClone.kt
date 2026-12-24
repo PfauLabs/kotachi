@@ -24,43 +24,52 @@ internal object SemanticClone : Rule {
 
     /** The copy to keep: the one that most code can call already, then the first. */
     private fun canonicalOrder(program: Program) = compareBy<Decl>(
+        { !program.isOutsideApi(it) },
         { program.needsInstance(it) },
+        { it.modality != "final" },
         { listOf("public", "internal").indexOf(it.visibility).let { rank -> if (rank < 0) 2 else rank } },
         { it.pos },
     )
 
-    override fun check(program: Program): List<Finding> {
-        val code = program.sharedCode
-        return code.copies { isCandidate(program, it) }.flatMap { group ->
-            copies(program, group.sortedWith(compareBy(canonicalOrder(program)) { it.decl }))
+    override fun check(program: Program): List<Finding> =
+        copies(program).map { [original, copy] -> finding(program, original, copy) }
+
+    /** The functions to keep, each with a copy that this rule reports. */
+    fun copies(program: Program): List<Pair<Tree, Tree>> =
+        program.sharedCode.copies { isCandidate(program, it) }.flatMap { group ->
+            // The other modules may only see the one at the bottom.
+            val order = compareByDescending<Tree> { tree ->
+                group.count { tree.decl.unit in program.modules.visible(it.decl.unit) }
+            }
+            copies(program, group.sortedWith(order.thenBy(canonicalOrder(program)) { it.decl }))
         }
-    }
 
     /** [tree] is reported with its copies. One that a framework calls has to stay, whatever it repeats. */
     fun isCandidate(program: Program, tree: Tree): Boolean = tree.root.size >= MIN_SIZE &&
         tree.root.logic >= MIN_LOGIC &&
         tree.decl.flags.none { it in FIXED_FLAGS } &&
-        tree.decl.annotationUses.all { program.isInertAnnotationName(it.fqName) }
+        tree.decl.annotationUses.all { program.isInertAnnotationName(it.fqName) } &&
+        !program.hasAnyAnnotation(tree.decl, program.models.roots().entryAnnotations())
 
-    private fun copies(program: Program, group: List<Tree>): List<Finding> {
+    private fun copies(program: Program, group: List<Tree>): List<Pair<Tree, Tree>> {
         val kept = ArrayList<Tree>()
-        val findings = ArrayList<Finding>()
+        val copies = ArrayList<Pair<Tree, Tree>>()
         for (tree in group) {
             val original = kept.firstOrNull { canShare(program, it, tree) }
             when {
                 original == null -> kept += tree
 
                 // Users of a published module call the copy too: it has to stay.
-                !program.isOutsideApi(tree.decl) -> findings += finding(program, original, tree)
+                !program.isOutsideApi(tree.decl) -> copies += original to tree
             }
         }
 
-        return findings
+        return copies
     }
 
-    /** There is a place that both can use. Two files of one name are variants of each other (`java16`, a target). */
+    /** There is a place that both can use. Functions of one name in two modules are variants (`java16`, a target). */
     private fun canShare(program: Program, a: Tree, b: Tree): Boolean {
-        val isVariant = a.decl.fqName == b.decl.fqName && a.decl.pos.file != b.decl.pos.file
+        val isVariant = a.decl.fqName == b.decl.fqName && a.decl.unit != b.decl.unit
         val callsSuper = a.callsSuper && a.owner != b.owner
         return !isVariant && !callsSuper && program.sharedCode.home(listOf(a, b)) != null
     }
@@ -69,10 +78,12 @@ internal object SemanticClone : Rule {
         val original = originalTree.decl
         val copy = copyTree.decl
         val [name, originalName] = program.namesOf(listOf(copy, original))
-        val share = if (!program.canName(copy, original)) {
+        val share = if (!program.canName(copy, original) || original.modality != "final") {
             "write it once, ${program.sharedCode.home(listOf(originalTree, copyTree)).orEmpty()}, and call it from both"
         } else if (program.needsInstance(original) && original.parent != copy.parent) {
             "move $originalName out of its class and call it from both"
+        } else if (copy.modality != "final" || "operator" in copy.flags) {
+            "call $originalName from $name"
         } else {
             "call $originalName instead and delete $name"
         }

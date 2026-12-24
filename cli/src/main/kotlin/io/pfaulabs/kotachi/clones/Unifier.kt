@@ -90,7 +90,7 @@ internal class Unifier(private val a: Tree, private val b: Tree) {
         val localY = y.local
         val isInput = localX != null && localY != null && locals.areOuter(localX, localY)
         if (isInput) {
-            tally.inputs += localX to localY
+            tally.addInput(x, y)
         }
 
         if (isInput || (localX != null && locals.bound[localX] == localY)) {

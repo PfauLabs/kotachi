@@ -1,5 +1,6 @@
 package io.pfaulabs.kotachi.clones
 
+import io.pfaulabs.kotachi.semantic.CodeKind
 import io.pfaulabs.kotachi.semantic.EXT_PREFIX
 import java.util.TreeSet
 
@@ -8,10 +9,17 @@ private const val PACKAGE_WORDS = 3
 private val STANDARD_PACKAGES = setOf("kotlin", "java", "javax")
 
 /** The packages of libraries other than the standard ones whose declarations the function uses. */
-internal fun Tree.libraryPackages(): Set<String> = nodes.map { it.label }.filter { EXT_PREFIX in it }.distinct()
-    .map { it.substringAfter(EXT_PREFIX).split('.').takeWhile { word -> word.first().isLowerCase() }.dropLast(1) }
-    .filter { it.isNotEmpty() && it.first() !in STANDARD_PACKAGES }
-    .mapTo(TreeSet()) { it.take(PACKAGE_WORDS).joinToString(".") }
+internal fun Tree.libraryPackages(): Set<String> =
+    nodes.filter { it.kind != CodeKind.LITERAL && EXT_PREFIX in it.name }.map { it.name }.distinct()
+        .map { packageOf(pathOf(it)) }
+        .filter { it.isNotEmpty() && it.first() !in STANDARD_PACKAGES }
+        .mapTo(TreeSet()) { it.take(PACKAGE_WORDS).joinToString(".") }
+
+/** The words before the class, or before the function at the top level. */
+private fun packageOf(path: List<String>): List<String> {
+    val words = path.takeWhile { it.firstOrNull()?.isLowerCase() == true }
+    return if (words.size == path.size) words.dropLast(1) else words
+}
 
 /** `List<User>` for `kotlin.collections.List<demo.User>`. */
 internal fun shortType(type: String): String =

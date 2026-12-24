@@ -2,6 +2,16 @@ package io.pfaulabs.kotachi.semantic
 
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
+import org.jetbrains.kotlin.analysis.api.KaSession
+import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaClassInitializerSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaClassifierSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaDeclarationSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaDestructuringDeclarationSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaScriptSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaTypeParameterSymbol
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtBinaryExpression
 import org.jetbrains.kotlin.psi.KtCallExpression
@@ -73,4 +83,32 @@ internal fun readsTypeArgument(function: KtNamedFunction): Boolean {
     return reified.isNotEmpty() &&
         PsiTreeUtil.findChildrenOfType(function, KtClassLiteralExpression::class.java)
             .any { it.receiverExpression?.text in reified }
+}
+
+/** The types that a type argument has to be, `A&B`; empty when any does. */
+internal fun KaSession.boundsOf(parameter: KaTypeParameterSymbol): String =
+    parameter.upperBounds.map { renderType(it) }.filter { it != "kotlin.Any?" }.joinToString("&")
+
+/** `<T:kotlin.Any>[kotlin.String](kotlin.Int)`: what tells overloads apart. */
+internal fun KaSession.signatureOf(symbol: KaDeclarationSymbol): String = when (symbol) {
+    is KaFunctionSymbol -> {
+        val typeParameters =
+            symbol.typeParameters.takeIf { it.isNotEmpty() }?.joinToString(",", "<", ">") { parameter ->
+                val bounds = boundsOf(parameter)
+                if (bounds.isEmpty()) parameter.name.asString() else "${parameter.name.asString()}:$bounds"
+            }.orEmpty()
+        val receiver = symbol.receiverParameter?.returnType?.let { "[${renderType(it)}]" }.orEmpty()
+        val params = symbol.valueParameters.joinToString(",") {
+            (if (it.isVararg) "vararg " else "") + renderType(it.returnType)
+        }
+        "$typeParameters$receiver($params)"
+    }
+
+    is KaCallableSymbol -> symbol.receiverParameter?.returnType?.let { "[${renderType(it)}]" }.orEmpty()
+
+    is KaClassifierSymbol,
+    is KaClassInitializerSymbol,
+    is KaDestructuringDeclarationSymbol,
+    is KaScriptSymbol,
+    -> ""
 }

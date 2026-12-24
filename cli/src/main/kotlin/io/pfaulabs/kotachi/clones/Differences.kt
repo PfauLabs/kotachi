@@ -2,14 +2,14 @@ package io.pfaulabs.kotachi.clones
 
 /** What a shared function would take for a place where the copies differ; [cost] is in shared expressions, about. */
 internal enum class Need(val cost: Int) {
-    /** A value the caller has before the call. */
-    VALUE(cost = 1),
-
     /** A member that the classes of both copies have by the same name. */
     MEMBER(cost = 1),
 
     /** One class in the place of two that the classes of the copies have inside. */
     CLASS(cost = 2),
+
+    /** A value the caller has before the call. */
+    VALUE(cost = 1),
     TYPE(cost = 2),
 
     /** A lambda or a function reference. */
@@ -36,6 +36,8 @@ internal data class Difference(
     val meaning: String,
     /** A type that the code asks for at run time, as in `is T` and `T::class`. */
     val isReified: Boolean = false,
+    /** The nodes of the first copy that the parameter stands for. */
+    val sites: Set<Int> = setOfNotNull(a?.index),
 ) {
     /** The type of the value or the result, nullable when it is in one of the copies. */
     val type: String
@@ -79,26 +81,40 @@ internal val List<Difference>.params: List<Difference> get() = filter {
 }
 
 /** [this] with what [more] needs too, both seen from one first copy. */
-internal fun List<Difference>.with(more: List<Difference>): List<Difference> {
-    val all = toMutableList()
-    for (difference in more) {
-        val at = all.indexOfFirst { it.isSamePlace(difference) }
-        when {
-            at < 0 -> all += difference
-            all[at].need < difference.need -> all[at] = difference
+internal fun List<Difference>.with(more: List<Difference>): List<Difference> = more.fold(this) { all, difference ->
+    if (difference.sites.isEmpty()) all.withoutPlace(difference) else all.withPlaces(difference)
+}
+
+/** Places that differ together in one pair and not in another take a parameter each. */
+private fun List<Difference>.withPlaces(next: Difference): List<Difference> {
+    val left = next.sites.toMutableSet()
+    val split = flatMap { known ->
+        val both = known.sites.filterTo(sortedSetOf()) { left.remove(it) }
+        if (both.isEmpty()) {
+            listOf(known)
+        } else {
+            val stronger = if (known.need < next.need) next else known
+            listOf(stronger.copy(sites = both), known.copy(sites = known.sites - both)).filter { it.sites.isNotEmpty() }
         }
     }
-
-    return all
+    return if (left.isEmpty()) split else split + next.copy(sites = left)
 }
 
-private fun Difference.isSamePlace(other: Difference): Boolean = when {
-    need == Need.TYPE && other.need == Need.TYPE -> textA == other.textA
-    a == null || other.a == null -> a == other.a && meaning == other.meaning
-    else -> a == other.a
+/** A type, or a step that only the other copy has. */
+private fun List<Difference>.withoutPlace(next: Difference): List<Difference> {
+    val at = indexOfFirst {
+        it.sites.isEmpty() && it.need == next.need && (it.meaning == next.meaning || it.isSameType(next))
+    }
+    return if (at < 0) this + next else mapIndexed { index, known -> if (index == at) known.merged(next) else known }
 }
 
-private val TYPE_WORD = Regex("""[\w$.]*[\w$]|\W""")
+private fun Difference.isSameType(other: Difference): Boolean = need == Need.TYPE && textA == other.textA
+
+/** Two differences of one meaning, which take one parameter. */
+internal fun Difference.merged(other: Difference): Difference = (if (need < other.need) other else this)
+    .copy(isReified = isReified || other.isReified, sites = sites + other.sites)
+
+private val TYPE_WORD = Regex("""[\w$.:]*[\w$]|\W""")
 
 /** `A` and `B` for `Map<A, List<A>>` and `Map<B, List<B>>`; the whole types when more than one name differs. */
 internal fun differingPart(a: String, b: String): Pair<String, String> {

@@ -5,8 +5,10 @@ import io.pfaulabs.kotachi.clones.Tree
 import io.pfaulabs.kotachi.clones.identity
 import io.pfaulabs.kotachi.clones.libraryPackages
 import io.pfaulabs.kotachi.clones.shortType
+import io.pfaulabs.kotachi.semantic.CodeKind
 import io.pfaulabs.kotachi.semantic.Decl
 import io.pfaulabs.kotachi.semantic.DeclKind
+import io.pfaulabs.kotachi.semantic.EXT_PREFIX
 import java.util.HashMap // determinism: lookup only
 import java.util.TreeMap
 import java.util.TreeSet
@@ -16,6 +18,8 @@ private val VERSION = Regex("""v\d+$""")
 private val WORD = Regex("""[A-Z]?[a-z]+\d*|[A-Z]+(?![a-z])\d*|\d+""")
 
 private val EXTENDING = setOf(DeclKind.CLASS, DeclKind.OBJECT, DeclKind.COMPANION)
+
+private val CLASS_NAME = Regex("""[\w.]+""")
 
 /** Everyone writes them alike. */
 private val BOILERPLATE = setOf("equals", "hashCode", "toString")
@@ -29,23 +33,34 @@ internal fun Program.namesOf(decls: List<Decl>): List<String> {
         { it.fqName },
         { displayName(it) + withParams(it) },
         { "${units[it.unit]?.projectPath ?: it.unit} ${it.fqName}${withParams(it)}" },
+        { "${it.name}${withParams(it)} of ${it.pos.file.substringAfterLast('/')}" },
     )
     val way = ways.firstOrNull { way -> decls.map(way).let { it.distinct().size == it.size } } ?: ways.last()
     return decls.map { "`${way(it)}`" }
 }
 
 /** [from] can call the function [to]: it is in a module that is visible, and not private to another file or class. */
-internal fun Program.canName(from: Decl, to: Decl): Boolean = when {
-    to.unit !in modules.visible(from.unit) -> false
-    to.visibility == "internal" -> from.unit == to.unit
-    !to.isPrivate -> true
-    to.parent == null -> from.pos.file == to.pos.file
-    else -> ancestors(from).any { it.key == to.parent }
+internal fun Program.canName(from: Decl, to: Decl): Boolean =
+    to.unit in modules.visible(from.unit) && (listOf(to) + ancestors(to)).all { isVisible(from, it) }
+
+private fun Program.isVisible(from: Decl, to: Decl): Boolean {
+    val isInClass = ancestors(from).any { it.key == to.parent }
+    return when (to.visibility) {
+        "internal" -> from.unit == to.unit || to.unit in units[from.unit]?.friends.orEmpty()
+        "private" -> isInClass || (to.parent == null && from.pos.file == to.pos.file)
+        "protected" -> isInClass
+        else -> true
+    }
 }
 
 /** The modules of a program, by what their code can see. */
 internal class Modules(private val program: Program) {
     private val visibleUnits = HashMap<String, Set<String>>() // determinism: lookup only
+
+    private val unitsByClass: Map<String, String> by lazy {
+        program.decls.values.filter { it.kind != DeclKind.FUN && it.kind != DeclKind.PROPERTY }
+            .associateTo(TreeMap()) { it.fqName to it.unit }
+    }
 
     private val packagesByUnit: Map<String, Set<String>> by lazy {
         val packages = TreeMap<String, TreeSet<String>>()
@@ -64,10 +79,21 @@ internal class Modules(private val program: Program) {
 
     /** One of [units] that the others depend on, or else the closest module that all of them depend on. */
     fun homeOf(units: List<String>, trees: List<Tree>): String? {
-        val common = units.map { visible(it) }.reduce { known, next -> known.filterTo(TreeSet()) { it in next } }
+        val used = trees.map { usedUnits(it) }.reduce { known, next -> known intersect next }
+        val common = units.map { visible(it) }.reduce { known, next -> known intersect next }
+            .filter { visible(it).containsAll(used) }
         return units.firstOrNull { it in common }
             ?: common.filter { program.units[it]?.isTest == false && hasLibraries(it, trees) }
                 .maxByOrNull { visible(it).size }
+    }
+
+    /** The modules whose declarations and classes the function uses. */
+    private fun usedUnits(tree: Tree): Set<String> {
+        val ofNames = tree.nodes.filter { it.kind != CodeKind.LITERAL && '|' in it.name && EXT_PREFIX !in it.name }
+            .map { it.name.removePrefix("?.").substringBefore('|') }
+        val ofTypes = tree.nodes.mapNotNull { it.type }.distinct()
+            .flatMap { type -> CLASS_NAME.findAll(type).mapNotNull { unitsByClass[it.value] } }
+        return (ofNames.filter { it in program.units } + ofTypes).toCollection(TreeSet())
     }
 
     /** Every library that the code uses is one that the module uses too. */
@@ -76,15 +102,9 @@ internal class Modules(private val program: Program) {
         return trees.all { tree -> tree.libraryPackages().all { it in known } }
     }
 
-    /** [from] itself and the units it depends on. */
+    /** [from] itself and the units it compiles against. */
     fun visible(from: String): Set<String> = visibleUnits.getOrPut(from) {
-        val seen = sortedSetOf(from)
-        val queue = ArrayDeque(listOf(from))
-        while (queue.isNotEmpty()) {
-            program.units[queue.removeFirst()]?.dependencies.orEmpty().filter { seen.add(it) }.forEach { queue += it }
-        }
-
-        seen
+        TreeSet(program.units[from]?.dependencies.orEmpty()) + from
     }
 }
 
@@ -99,8 +119,7 @@ internal class SharedCode(private val program: Program) {
         val owner = program.parentOf(decl) ?: return null
         val base = owner.supertypes.map { it.substringBefore('<') }.firstOrNull { !isInterface(it) }
         val canExtend = owner.kind in EXTENDING && owner.flags.none { it == "value" || it == "inline" }
-        // One that cannot extend a class is as one that extends another class already.
-        return Owner(owner.key, if (canExtend) base else owner.key)
+        return Owner(owner.key, base, canExtend)
     }
 
     /** As far as kotachi knows: a library type may be a class. */
@@ -132,8 +151,7 @@ internal class SharedCode(private val program: Program) {
     fun canShare(trees: List<Tree>): Boolean {
         val decls = trees.map { it.decl }
         val pairs = decls.flatMapIndexed { index, a -> decls.drop(index + 1).map { b -> a to b } }
-        return trees.map { it.isSuspend }.distinct().size == 1 &&
-            pairs.none { (a, b) -> (a.fqName == b.fqName && a.unit != b.unit) || areVersions(a, b) } &&
+        return pairs.none { (a, b) -> (a.fqName == b.fqName && a.unit != b.unit) || areVersions(a, b) } &&
             home(trees) != null
     }
 
@@ -143,11 +161,13 @@ internal class SharedCode(private val program: Program) {
         val owners = decls.map { it.parent }.distinct()
         val files = decls.map { it.pos.file }.distinct()
         val units = decls.map { it.unit }.distinct()
-        val owner = owners.singleOrNull()?.let { program.decls[it] }
+        val outer =
+            trees.map { it.outerClasses() }.reduce { known, next -> known intersect next }.maxByOrNull { it.length }
+        val owner = (owners.singleOrNull() ?: outer)?.let { program.decls[it] }
         return when {
             owner != null -> "in `${program.displayName(owner)}`"
             files.size == 1 -> "in `${files.single().substringAfterLast('/')}`"
-            units.size == 1 -> "in `${commonPackage(decls)}`"
+            units.size == 1 -> commonPackage(decls).let { if (it.isEmpty()) "where all can see it" else "in `$it`" }
             else -> program.modules.homeOf(units, trees)?.let { "in `${program.units[it]?.projectPath ?: it}`" }
         }
     }
@@ -157,7 +177,7 @@ internal class SharedCode(private val program: Program) {
         val common = packages.reduce { known, next ->
             known.zip(next).takeWhile { (a, b) -> a == b }.map { it.first }
         }
-        return common.joinToString(".").ifEmpty { program.units[decls.first().unit]?.projectPath ?: ":" }
+        return common.joinToString(".")
     }
 
     /** The class of the project that all of [owners] extend, the closest one. */
@@ -169,6 +189,10 @@ internal class SharedCode(private val program: Program) {
     private fun baseOf(decl: Decl): Decl? = decl.supertypes.mapNotNull { program.decls[it.substringBefore('<')] }
         .firstOrNull { it.kind == DeclKind.CLASS }
 }
+
+/** The classes around the function's own whose instance it uses. */
+private fun Tree.outerClasses(): Set<String> =
+    nodes.filter { it.kind == CodeKind.THIS && it.name != owner?.key }.mapTo(TreeSet()) { it.name }
 
 /** `v1.parse` and `v2.parse`: each version of a format has to stay as it is. */
 private fun areVersions(a: Decl, b: Decl): Boolean {

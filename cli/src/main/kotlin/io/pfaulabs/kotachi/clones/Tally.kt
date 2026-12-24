@@ -1,5 +1,6 @@
 package io.pfaulabs.kotachi.clones
 
+import io.pfaulabs.kotachi.semantic.Code
 import io.pfaulabs.kotachi.semantic.CodeKind
 import java.util.TreeMap
 
@@ -11,8 +12,12 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         private set
     val differences = ArrayList<Difference>()
 
-    /** Locals from outside the compared code that stand for one another. */
-    val inputs = LinkedHashSet<Pair<Int, Int>>()
+    /** Uses of locals from outside the compared code, by the two that stand for one another. */
+    private val inputs = LinkedHashMap<Pair<Int, Int>, List<Pair<Node, Node>>>()
+
+    fun addInput(x: Node, y: Node) {
+        inputs.merge((x.local ?: 0) to (y.local ?: 0), listOf(x to y)) { known, next -> known + next }
+    }
 
     fun count(node: Node) {
         size += node.ownSize
@@ -23,27 +28,34 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         size += other.size
         logic += other.logic
         differences += other.differences
-        inputs += other.inputs
+        other.inputs.values.flatten().forEach { [x, y] -> addInput(x, y) }
     }
 
     /** The differences as parameters: one for each thing, however often it differs. */
     fun toShared(): Shared {
-        val differences = TreeMap<String, Difference>()
-        for (difference in this.differences) {
-            differences.merge(difference.meaning, difference) { known, next ->
-                if (known.need < next.need || next.isReified) next else known
+        // The first use tells which input stands for which; another pair of them is one more value to pass.
+        val paired = LinkedHashSet<Pair<Int, Int>>()
+        val crossed = inputs.filterKeys { [x, y] ->
+            val isFree = paired.none { it.first == x || it.second == y }
+            if (isFree) {
+                paired += x to y
             }
+
+            !isFree
         }
+        crossed.values.flatten().forEach { [x, y] -> add(locals.needOf(x, y), x, y) }
+        val differences = TreeMap<String, Difference>()
+        this.differences.forEach { differences.merge(it.meaning, it, Difference::merged) }
 
         val ordered = differences.values.sortedWith(compareBy({ (it.a ?: it.b)?.index ?: -1 }, { it.meaning }))
-        return Shared(size, logic, ordered, inputs, locals.bound)
+        return Shared(size, logic, ordered, paired, locals.bound)
     }
 
     /** Passes what the nodes themselves are about, with the code below them shared. */
     fun addHead(x: Node, y: Node) {
         val need = headNeed(x, y)
         when {
-            need == Need.TYPE -> addType(x.name, y.name, isReified = x.parent?.kind !in CREATING)
+            need == Need.TYPE -> addType(x.name, y.name, x.parent?.kind !in CREATING || x.parent?.isReified == true)
 
             need != null -> {
                 val meaning = "head|${x.label}|${y.label}"
@@ -86,11 +98,11 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         val isKnown = typeX != null && typeY != null && typeX != typeY && !twins.areSame(typeX, typeY)
         // `null` is a value of any nullable type.
         if (isKnown && typeX != NULL_TYPE && typeY != NULL_TYPE) {
-            addType(typeX, typeY)
+            addType(typeX, typeY, x.isReified)
         }
     }
 
-    private fun addType(typeX: String, typeY: String, isReified: Boolean = false) {
+    private fun addType(typeX: String, typeY: String, isReified: Boolean) {
         twins.nestedClass(typeX, typeY)?.let {
             addClass(it)
             return
@@ -115,7 +127,7 @@ private val CALLABLE = setOf(CodeKind.CALL, CodeKind.NEW, CodeKind.GET, CodeKind
 private fun headNeed(x: Node, y: Node): Need? = when {
     x.kind == CodeKind.TYPE -> Need.TYPE
 
-    x.kind in CALLABLE && x.name.startsWith("?.") == y.name.startsWith("?.") -> Need.FUNCTION
+    x.kind in CALLABLE && !x.isTarget && x.name.startsWith("?.") == y.name.startsWith("?.") -> Need.FUNCTION
 
     // The same operator is on two types of numbers.
     x.kind == CodeKind.OPERATOR && operator(x) != operator(y) -> Need.FUNCTION
@@ -125,6 +137,9 @@ private fun headNeed(x: Node, y: Node): Need? = when {
 
     else -> Need.IMPOSSIBLE
 }
+
+/** A call that asks for its type arguments at run time. */
+private val Node.isReified: Boolean get() = kids.any { it.kind == CodeKind.TYPE && it.name == Code.REIFIED }
 
 private fun operator(node: Node): String = node.name.substringBefore(' ')
 

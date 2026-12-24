@@ -16,7 +16,14 @@ internal class Repeat(
 
 /** The first place in [host] with the body of [helper], with any code where the helper uses a parameter. */
 internal fun findRepeat(host: Tree, helper: Tree): Repeat? {
-    val last = helper.statements.lastOrNull() ?: return null
+    val last = helper.statements.lastOrNull()
+    // Its calls of itself are other calls in the host, and the host's types may not be what the bounds ask for.
+    val isBound = bounds(helper).any { it.length > "<>".length } && bounds(helper) != bounds(host)
+    val isTied = helper.callsSuper || isBound || helper.nodes.any { it.isRecursion }
+    if (last == null || isTied) {
+        return null
+    }
+
     val result = if (last.kind == CodeKind.RETURN) last.kids.singleOrNull() else null
     if (result == null && helper.root.type != "kotlin.Unit") {
         return null
@@ -56,19 +63,13 @@ private fun resultOf(statement: Node): Node? =
     }
 
 private fun endsAlike(place: Place, helper: Tree): Boolean = place.last == place.tree.statements.last() &&
-    isSameType(place.tree.root.type, helper.root.type)
+    isResultOf(helper.root.type, place.tree.root.type)
 
-private val TYPE_PARAMETER = Regex("""\$\d+""")
+/** What each type parameter has to be, from the label of a function. */
+private fun bounds(tree: Tree): List<String> = tree.root.name.split(' ').filter { it.startsWith('<') }
 
-/** The type is [wanted], which may have type parameters of the helper in it, or the same but never null. */
-private fun isSameType(type: String?, wanted: String?): Boolean {
-    if (type == wanted || wanted == null) {
-        return true
-    }
-
-    val pattern = wanted.removeSuffix("?").split(TYPE_PARAMETER).joinToString(".+") { Regex.escape(it) }
-    return type != null && Regex(pattern).matches(type)
-}
+/** The nodes whose first child does not run once and before the rest. */
+private val LATE = setOf(CodeKind.LAMBDA, CodeKind.LOOP, CodeKind.OTHER)
 
 /** One attempt to read the code at [place] as the body of [helper]. */
 private class Match(private val host: Tree, private val helper: Tree, private val place: Place) {
@@ -80,16 +81,24 @@ private class Match(private val host: Tree, private val helper: Tree, private va
 
     fun of(pairs: List<Pair<Node, Node>>, givesValue: Boolean): Repeat? {
         val isAlike = pairs.all { (at, own) -> matches(at, own) } &&
-            (!givesValue || isSameType(pairs.last().first.type, helper.root.type))
+            (if (givesValue) isResultOf(helper.root.type, pairs.last().first.type) else !givesValue(place))
         val isComplete = helper.params.all { it.local in given || it.kids.isNotEmpty() }
-        val isCallable = isAlike && isComplete && passesInOrder()
-        if (!isCallable || isUsedAfter()) {
+        val isCallable = isAlike && isComplete && passesInOrder() && runsInContext()
+        val arguments = if (isCallable && !isUsedAfter() && !narrows(place)) arguments() else null
+        if (arguments == null) {
             return null
         }
 
+        val size = pairs.sumOf { it.first.size } - given.values.sumOf { it.size }
+        return Repeat(host, helper, place, arguments, size, pairs.sumOf { it.second.logic })
+    }
+
+    /** What the call passes, by name; null when it takes two receivers. */
+    private fun arguments(): Map<String, String>? {
         val arguments = TreeMap<String, String>()
         given.filterKeys { it != INSTANCE }.forEach { [param, node] ->
-            arguments[helper.localName(param)] = node.source
+            val name = helper.localName(param)
+            arguments[name] = if (name == "this") receiverText(node) else node.source
         }
         // A call names one receiver: of an extension in a class, the class is the caller's own.
         val instance = given[INSTANCE]
@@ -97,16 +106,18 @@ private class Match(private val host: Tree, private val helper: Tree, private va
             return null
         }
 
-        instance?.let { arguments.putIfAbsent("this", it.source) }
-        val size = pairs.sumOf { it.first.size } - given.values.sumOf { it.size }
-        return Repeat(host, helper, place, arguments, size, pairs.sumOf { it.second.logic })
+        instance?.let { arguments.putIfAbsent("this", receiverText(it)) }
+        return arguments
     }
 
     private fun matches(at: Node, own: Node): Boolean {
         val binder = helper.binder(own.local)
         return when {
             own.kind == CodeKind.LOCAL && binder in helper.params ->
-                isSameType(at.type, binder?.type) && isGiven(at, own.local ?: INSTANCE)
+                isPassedAs(at.type, binder?.type) && isGiven(at, own.local ?: INSTANCE)
+
+            // The instance of a class around the helper's own is no receiver of a call.
+            own.kind == CodeKind.THIS && own.name != helper.owner?.key -> at.label == own.label
 
             own.kind == CodeKind.THIS -> (at.label == own.label || at.type == own.type) && isGiven(at, INSTANCE)
 
@@ -136,11 +147,21 @@ private class Match(private val host: Tree, private val helper: Tree, private va
     /** The call evaluates its arguments first: only what comes first in the code anyway can have an effect. */
     private fun passesInOrder(): Boolean {
         val inner = locals.keys
-        val leading = generateSequence(place.first) { it.kids.firstOrNull() }.firstOrNull { it in given.values }
+        val leading = generateSequence(place.first) { it.kids.firstOrNull().takeIf { _ -> it.kind !in LATE } }
+            .firstOrNull { it in given.values }
         return given.values.all { node ->
             (node == leading || node.isFixed) && !node.jumpsOut() && node.outerLocals().none { it in inner }
         }
     }
+
+    /** A `suspend` helper is called where that is allowed: not in a lambda that runs later. */
+    private fun runsInContext(): Boolean = host.context.containsAll(helper.context) &&
+        (
+            SUSPEND !in helper.context ||
+                place.first.ancestors.filter { it.kind == CodeKind.LAMBDA }.all {
+                    runsNow(it) || SUSPEND in it.type.orEmpty()
+                }
+            )
 
     /** The host needs a local of the repeated code later. */
     private fun isUsedAfter(): Boolean {
@@ -153,4 +174,14 @@ private class Match(private val host: Tree, private val helper: Tree, private va
     private companion object {
         const val INSTANCE = -1
     }
+}
+
+/** Kinds of code that a `.` can follow as it is. */
+private val ATOMS = setOf(CodeKind.LOCAL, CodeKind.THIS, CodeKind.CONSTANT, CodeKind.GET, CodeKind.READ, CodeKind.NEW)
+
+/** The code of [node] before a `.`: `(a + b)`. */
+private fun receiverText(node: Node): String {
+    val isCall = node.kind == CodeKind.CALL && ' ' !in node.source.substringBefore('(').substringBefore('{').trim()
+    val isText = node.kind == CodeKind.TEMPLATE || node.source.startsWith('"')
+    return if (node.kind in ATOMS || isCall || isText) node.source else "(${node.source})"
 }

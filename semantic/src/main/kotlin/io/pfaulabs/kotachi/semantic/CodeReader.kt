@@ -4,6 +4,7 @@ import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiWhiteSpace
 import org.jetbrains.kotlin.analysis.api.KaSession
+import org.jetbrains.kotlin.lexer.KtModifierKeywordToken
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtAnnotatedExpression
 import org.jetbrains.kotlin.psi.KtBlockExpression
@@ -28,6 +29,10 @@ import org.jetbrains.kotlin.psi.KtWhenConditionWithExpression
 
 /** Shorter functions hold nothing worth sharing. */
 private const val MIN_TEXT = 60
+
+private val FUNCTION_MODIFIERS = listOf(KtTokens.SUSPEND_KEYWORD, KtTokens.INLINE_KEYWORD, KtTokens.TAILREC_KEYWORD)
+private val PARAMETER_MODIFIERS =
+    listOf(KtTokens.VARARG_KEYWORD, KtTokens.CROSSINLINE_KEYWORD, KtTokens.NOINLINE_KEYWORD)
 
 /** They stand for what the kind and the children of a node say already. */
 private val PUNCTUATION = setOf(
@@ -58,16 +63,24 @@ internal class FunctionReader(val session: KaSession, val builder: CodeBuilder, 
 
     fun read() {
         val resultType = with(session) { function.symbol.returnType }
-        val modifiers = listOf(KtTokens.SUSPEND_KEYWORD, KtTokens.INLINE_KEYWORD, KtTokens.TAILREC_KEYWORD)
-            .filter { function.hasModifier(it) }
-            .map { it.value }
-        val bounds = function.typeParameters.map { "<${it.extendsBound?.text.orEmpty()}>" } +
-            function.typeConstraints.map { it.text }
-        val label = (modifiers + bounds.map { builder.normalized(it) }).joinToString(" ")
-        builder.node(CodeKind.FUNCTION, label, function, resultType) {
+        val isComposable = function.annotationEntries.any { it.shortName?.asString() == "Composable" }
+        val label =
+            listOfNotNull("composable".takeIf { isComposable }) + modifiers(function, FUNCTION_MODIFIERS) + bounds()
+        builder.node(CodeKind.FUNCTION, label.joinToString(" "), function, resultType) {
             function.receiverTypeReference?.let { bindReceiver(function, it, with(session) { it.type }) }
-            function.valueParameters.forEach { bind(it, if (it.isVarArg) "vararg" else "") }
+            function.valueParameters.forEach { bind(it, modifiers(it, PARAMETER_MODIFIERS).joinToString(" ")) }
             body(isUnit = with(session) { resultType.isUnitType })
+        }
+    }
+
+    private fun modifiers(declaration: KtDeclaration, known: List<KtModifierKeywordToken>): List<String> =
+        known.filter { declaration.hasModifier(it) }.map { it.value }
+
+    /** What each type parameter has to be, `<>` when it can be any type. */
+    private fun bounds(): List<String> = with(session) {
+        function.symbol.typeParameters.map { parameter ->
+            val reified = "reified ".takeIf { parameter.isReified }.orEmpty()
+            "<$reified${builder.normalized(boundsOf(parameter))}>"
         }
     }
 

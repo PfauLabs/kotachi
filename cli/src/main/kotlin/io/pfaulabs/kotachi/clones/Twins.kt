@@ -11,10 +11,6 @@ internal class Twins(a: Tree, b: Tree) {
     private val areTwins = a.owner != null && b.owner != null && a.owner.key != b.owner.key &&
         a.decl.unit == b.decl.unit && canExtendOne(a.owner, b.owner)
 
-    /** They extend one class already, one of them the other, or one of them none. */
-    private fun canExtendOne(a: Owner, b: Owner): Boolean =
-        a.base == null || b.base == null || a.base in setOf(b.base, b.key) || b.base == a.key
-
     private fun ownerPattern(tree: Tree): Regex? = tree.owner?.key?.substringAfterLast('|')
         ?.let { Regex("""(:[^|]*\|\w+\|)?${Regex.escape(it)}(?![\w$])""") }
 
@@ -53,4 +49,22 @@ internal class Twins(a: Tree, b: Tree) {
         /** Of the class itself or its companion, not of another class in it. */
         val MEMBER = Regex("""(\?\.)?~\.(Companion\.)?\w+([(\[].*)?""")
     }
+}
+
+/** They extend one class already, one of them the other, or one of them none. */
+private fun canExtendOne(a: Owner, b: Owner): Boolean = a.canExtend && b.canExtend &&
+    (a.base == null || b.base == null || a.base in setOf(b.base, b.key) || b.base == a.key)
+
+/** One function that takes [differences] can hold what [trees] share. */
+internal fun canHold(trees: List<Tree>, differences: List<Difference>): Boolean {
+    val needsClass = differences.any { it.need == Need.MEMBER || it.need == Need.CLASS }
+    // What a `suspend` function shares with another suspends nowhere; a lambda that it passes may.
+    val takesCode = differences.any { it.need == Need.FUNCTION || it.need == Need.STEP }
+    return (!needsClass || canExtendOne(trees)) && (!takesCode || trees.map { it.context }.distinct().size == 1)
+}
+
+/** The classes of [trees] can all extend one. */
+internal fun canExtendOne(trees: List<Tree>): Boolean {
+    val owners = trees.mapNotNull { it.owner }.distinct()
+    return owners.withIndex().all { [index, a] -> owners.drop(index + 1).all { canExtendOne(a, it) } }
 }
