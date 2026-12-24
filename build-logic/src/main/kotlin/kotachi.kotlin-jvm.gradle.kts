@@ -7,7 +7,7 @@ plugins {
     id("dev.detekt")
 }
 
-val libs = versionCatalogs.named("libs")
+val libs: VersionCatalog = versionCatalogs.named("libs")
 val repoRoot = isolated.rootProject.projectDirectory
 
 // kotachi runs on Java 17 or newer (the oldest JDK Gradle 9 itself runs on). It is built
