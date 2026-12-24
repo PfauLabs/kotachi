@@ -197,10 +197,16 @@ internal class SharedCode(private val program: Program) {
         return common.joinToString(".")
     }
 
-    /** The class of the project that all of [owners] extend, the closest one. */
+    /** The class of the project that all of [owners] extend, the closest one, or else an interface of all. */
     fun commonBase(owners: List<Decl>): Decl? {
         val bases = owners.map { owner -> generateSequence(owner) { baseOf(it) }.toList() }
         return bases.first().firstOrNull { base -> bases.all { base in it } }
+            ?: owners.map { interfacesOf(it) }.reduce { known, next -> known intersect next }.firstOrNull()
+    }
+
+    private fun interfacesOf(owner: Decl): Set<Decl> {
+        val direct = owner.supertypes.mapNotNull { program.decls[it.substringBefore('<')] }
+        return direct.filter { it.kind == DeclKind.INTERFACE }.toSet() + direct.flatMap { interfacesOf(it) }
     }
 
     private fun baseOf(decl: Decl): Decl? = decl.supertypes.mapNotNull { program.decls[it.substringBefore('<')] }

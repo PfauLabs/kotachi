@@ -155,7 +155,7 @@ private fun operator(node: Node): String = node.name.substringBefore(' ')
 private fun textsOf(x: Node?, y: Node?, text: (Node) -> String): Pair<String, String> {
     val short = x?.let(text).orEmpty() to y?.let(text).orEmpty()
     val isTold = x == null || y == null || short.first != short.second || '|' !in x.name
-    return if (isTold) short else fullName(x.name) to fullName(y.name)
+    return if (isTold) short else fullName(x.name) to fullName(y.name).ifEmpty { short.second }
 }
 
 private fun headText(node: Node): String = if (node.kind == CodeKind.OPERATOR) operator(node) else shortName(node.name)

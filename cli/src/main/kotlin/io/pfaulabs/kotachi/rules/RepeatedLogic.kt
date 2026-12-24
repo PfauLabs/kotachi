@@ -227,37 +227,39 @@ private fun finding(key: String, pos: Pos, message: String, evidence: List<Strin
         "then say so with `// kotachi-ignore[repeated-logic]: <why they will differ>`",
 )
 
+/** A member of a companion, which needs no instance. */
+private val Difference.isStatic: Boolean get() = ".Companion." in a?.name.orEmpty()
+
 /** The classes that have to extend one for the shared [code], as it uses `this`; null when any function can hold it. */
 private fun classesOf(program: Program, code: List<List<Node>>, differences: List<Difference>): List<Decl>? {
     val trees = code.map { it.first().tree }.distinct()
     val owners = trees.mapNotNull { program.parentOf(it.decl) }.distinct()
     val usesInstance = code.any { nodes -> nodes.any { it.kind == CodeKind.THIS && it.name == it.tree.owner?.key } }
     // Without members of the same names, all that the copies share of `this` is what they inherit.
-    val isInherited = usesInstance && trees.all { it.owner?.base != null } && canExtendOne(trees)
-    val needsClass = differences.any { it.need == Need.MEMBER } || isInherited
-    return owners.sortedBy { it.pos }.takeIf { it.size > 1 && needsClass }
+    val extendOne = trees.all { it.owner?.base != null } && canExtendOne(trees)
+    val isInherited = usesInstance && (extendOne || program.sharedCode.commonBase(owners) != null)
+    val needsClass = differences.any { it.need == Need.MEMBER && !it.isStatic } || isInherited
+    return owners.sortedBy { it.pos }.takeIf { all ->
+        all.size > 1 && needsClass && all.any { it.kind == DeclKind.CLASS }
+    }
 }
 
 /** Where the shared [code] goes: into a class of its own, or the one that has its members, when it uses `this`. */
 private fun home(program: Program, code: List<List<Node>>, differences: List<Difference>): String {
     val nested = differences.filter { it.need == Need.CLASS }.map { "`${it.textA}`" }
     val withNested = if (nested.isEmpty()) "" else ", with one ${listed(nested)} for all"
+    val members = differences.filter { it.need == Need.MEMBER }.map { "`${it.textA}`" }
     val classes = classesOf(program, code, differences)
     if (classes == null) {
+        // Members of two objects by one name are two things: each caller has its own.
+        val withOwn = if (members.isEmpty()) "" else ", taking ${listed(members)} of each"
         val trees = code.map { it.first().tree }.distinct()
-        return (program.sharedCode.home(trees) ?: "where all can see it") + withNested
-    }
-
-    val members = differences.filter { it.need == Need.MEMBER }.map { "`${it.textA}`" }
-    if (members.isNotEmpty() && classes.none { it.kind == DeclKind.CLASS }) {
-        // Objects have one instance: what they share needs no class.
-        val trees = code.map { it.first().tree }.distinct()
-        return "${program.sharedCode.home(trees).orEmpty()}, with ${listed(members)} beside it$withNested"
+        return (program.sharedCode.home(trees) ?: "where all can see it") + withOwn + withNested
     }
 
     val withMembers = if (members.isEmpty()) "" else ", with ${listed(members)} as its members"
     // Other classes that extend the base may have members of these names.
-    val base = program.sharedCode.commonBase(classes)?.takeIf { members.isEmpty() }
+    val base = program.sharedCode.commonBase(classes)?.takeIf { members.isEmpty() || it in classes }
         ?.let { "`${program.displayName(it)}`" }
         ?: "a class that ${listed(classes.map { "`${program.displayName(it)}`" })} extend"
     return "in $base$withMembers$withNested"

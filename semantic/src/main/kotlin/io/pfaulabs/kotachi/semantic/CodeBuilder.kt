@@ -48,6 +48,9 @@ private val EXPANDED = KaTypeRendererForSource.WITH_QUALIFIED_NAMES.with {
     expandedTypeRenderingMode = KaExpandedTypeRenderingMode.RENDER_EXPANDED_TYPE
 }
 
+/** `name` in `(name: kotlin.String) -> kotlin.Unit`, which is the same type by any name. */
+private val PARAMETER_NAMES = Regex("""(?<=[(]|, )\w+: """)
+
 /** Of the fields of a node, where its end is. */
 private const val END = 3
 
@@ -108,7 +111,10 @@ internal class CodeBuilder(private val session: KaSession, val function: KtNamed
     /** The type with the function's own type parameters by their position, and those of the class with their bounds. */
     fun normalized(type: String): String {
         val own = typeParameters.mapIndexed { index, name -> name to "$$index" }
-        return (own + classTypeParameters).fold(type.replace(TYPE_MARKS, "")) { text, [name, shown] ->
+        return (own + classTypeParameters).fold(type.replace(TYPE_MARKS, "").replace(PARAMETER_NAMES, "")) {
+                text,
+                [name, shown],
+            ->
             text.replace(Regex("(?<![\\w.])${Regex.escape(name)}(?![\\w.:])")) { shown }
         }
     }

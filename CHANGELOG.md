@@ -16,7 +16,7 @@ All notable changes to `kotachi` are documented here. The format follows
 
 - `semantic-clone` compares functions as trees with every name, receiver and type resolved. It now finds copies in one
   file, shorter ones, and copies that call copies of each other's helpers, so it reports more than before. It leaves
-  functions with annotations that a framework or Java code relies on alone (`FACTS_FORMAT_VERSION` bumped to 28).
+  functions with annotations that a framework or Java code relies on alone (`FACTS_FORMAT_VERSION` bumped to 31).
 - Messages name a member of a companion by its class, `Parser.clean`, and no longer `Companion.clean`.
 - The GitHub Action is called `kotachi-lint` in the Marketplace. `uses: PfauLabs/kotachi@v<version>` stays the same.
 

@@ -57,6 +57,11 @@ repeated-logic: `Indents.check`, `Braces.check` do the same with the members of 
     they share 18 of 18 expressions
     `Braces.check` at found/hierarchy.kt:26:18 has the same body
     fix: write the code once, in a class that `Indents`, `Braces` extend, with `config` as its members, and call it from each
+== found/inherited.kt
+repeated-logic: `First.create`, `Second.create` are the same code but for 1 place
+    they share 19 of 20 expressions
+    `Second.create` at found/inherited.kt:18:18 has `"second:"` for `"first:"`
+    fix: write the code once, in `Factory`, taking `"first:"` (`String`), and call it from each
 == found/labels.kt
 semantic-clone: `ReportWriter.write` does exactly what `JsonWriter.write` does
     the same parameters and body at found/labels.kt:23:9
@@ -156,6 +161,15 @@ semantic-clone: `normalize(String) of samenameB.kt` does exactly what `normalize
     the same parameters and body at found/samenameA.kt:3:13
     apart from the names of locals, every name in both resolves to the same declaration
     fix: write it once, in `found.samename`, and call it from both
+== found/schedules.kt
+repeated-logic: `Daily.sync`, `Weekly.sync` do the same with the members of their classes
+    they share 25 of 25 expressions
+    `Weekly.sync` at found/schedules.kt:23:13 has the same body
+    fix: write the code once, in `schedules.kt`, taking `next` of each, and call it from each
+repeated-logic: `Parser.amount`, `LocalParser.fee` are the same code but for 1 place
+    they share 19 of 20 expressions
+    `LocalParser.fee` at found/schedules.kt:43:9 has `1` for `0`
+    fix: write the code once, in `Parser`, with `marks` as its members, taking `0` (`Int`), and call it from each
 == found/smartcast.kt
 repeated-logic: `show`, `store` share a block of 24 expressions
     lines 6-7 of found/smartcast.kt
