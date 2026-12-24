@@ -162,7 +162,8 @@ private fun headText(node: Node): String = if (node.kind == CodeKind.OPERATOR) o
 
 /** What a property gives after a check is no parameter besides its value: the shared code has the check too. */
 private fun withoutNarrowed(differences: Collection<Difference>): List<Difference> {
-    val uses = differences.filter { it.need == Need.FUNCTION && it.a?.kind == CodeKind.READ }.groupBy(::textsOf)
+    val uses = differences.filter { (val need, val a) -> need == Need.FUNCTION && a?.kind == CodeKind.READ }
+        .groupBy(::textsOf)
     val values = differences.filter { it.need == Need.VALUE }.map(::textsOf).filter { it in uses }
     return differences.mapNotNull { difference ->
         val texts = textsOf(difference)
