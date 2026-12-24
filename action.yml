@@ -1,4 +1,4 @@
-name: kotachi
+name: kotachi-lint
 description: Find cross-module bugs and AI slop in a Kotlin project, with annotations on the pull request
 author: Pfau Labs
 branding:
