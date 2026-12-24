@@ -92,6 +92,11 @@ repeated-logic: `Sums.compute`, `Means.compute` are the same code but for 1 plac
     they share 15 of 16 expressions
     `Means.compute` at found/outer.kt:12:13 has `20` for `10`
     fix: write the code once, in `Outer`, taking `10` (`Int`), and call it from each
+== found/pairs.kt
+repeated-logic: `Mails`, `Texts` share 2 functions: `add`, `next`
+    `add` at found/pairs.kt:7:9, 25 expressions: the one at found/pairs.kt:23:9 has the same body
+    `next` at found/pairs.kt:13:9, 20 expressions: the one at found/pairs.kt:29:9 has `"no text"` for `"no mail"`
+    fix: write them once, in a class that `Mails`, `Texts` extend, with `queue`, `sender` as its members, with a parameter for each difference
 == found/partition.kt
 repeated-logic: `first`, `second`, `third` are the same code but for 2 places
     they share 17 of 19 expressions

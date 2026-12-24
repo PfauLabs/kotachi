@@ -9,11 +9,15 @@ import io.pfaulabs.kotachi.clones.Repeat
 import io.pfaulabs.kotachi.clones.Tree
 import io.pfaulabs.kotachi.clones.canExtendOne
 import io.pfaulabs.kotachi.clones.candidates
+import io.pfaulabs.kotachi.clones.differenceOf
 import io.pfaulabs.kotachi.clones.findBlocks
 import io.pfaulabs.kotachi.clones.findFamilies
 import io.pfaulabs.kotachi.clones.findRepeat
 import io.pfaulabs.kotachi.clones.params
+import io.pfaulabs.kotachi.clones.setState
+import io.pfaulabs.kotachi.clones.short
 import io.pfaulabs.kotachi.semantic.CodeKind
+import io.pfaulabs.kotachi.semantic.Decl
 import io.pfaulabs.kotachi.semantic.Pos
 import java.util.TreeSet
 
@@ -51,13 +55,18 @@ internal object RepeatedLogic : Rule {
             a !in explained && b !in explained && repeats.none { setOf(it.host, it.helper) == setOf(a, b) }
         }
         val families = findFamilies(rest, code::canShare)
-            .filter { isWorthAPlace(program, it.trees, it.shared) }
+            .filter { isWorthAPlace(program, it.trees, it.shared) && !setState(it.center.statements, it.differences) }
         val inFamilies = families.flatMapTo(TreeSet()) { family -> family.others.map { it.tree } }
         val blocks = findBlocks(rest.filter { [a, b] -> a !in inFamilies && b !in inFamilies }, code::canShare)
-            .filter { cluster -> isWorthAPlace(program, cluster.places.map { it.tree }, cluster.best.shared.size) }
+            .filter { cluster ->
+                isWorthAPlace(program, cluster.places.map { it.tree }, cluster.best.shared.size) &&
+                    !setState(cluster.best.a.statements, cluster.differences)
+            }
         return buildList {
             repeats.groupBy { it.helper }.values.mapTo(this) { ofRepeats(program, it) }
-            families.mapTo(this) { ofFamily(program, it) }
+            // What two classes share is one thing to do, however many functions it is.
+            families.groupBy { classesOf(program, it.trees.map { tree -> tree.nodes }, it.differences) ?: it }.values
+                .mapTo(this) { if (it.size == 1) ofFamily(program, it.single()) else ofClasses(program, it) }
             blocks.mapTo(this) { ofBlocks(program, it) }
         }
     }
@@ -106,8 +115,6 @@ internal object RepeatedLogic : Rule {
     }
 }
 
-/** Longer code in a message is cut. */
-private const val MAX_TEXT = 40
 private const val MAX_EVIDENCE = 8
 
 private fun ofRepeats(program: Program, repeats: List<Repeat>): Finding {
@@ -147,13 +154,35 @@ private fun ofFamily(program: Program, family: Family): Finding {
         pos = family.center.decl.pos,
         message = "${listed(program.namesOf(family.trees.map { it.decl }))} $same",
         evidence = listOf("they share ${family.shared} of ${family.center.root.size} expressions") +
-            family.others.map { member ->
-                val differences = member.differences.params.map { differenceOf(it) }
-                "`${program.displayName(member.tree.decl)}` at ${member.tree.decl.pos} " +
-                    if (differences.isEmpty()) "has the same body" else "has ${listed(differences)}"
-            },
+            family.others.map { "`${program.displayName(it.tree.decl)}` at ${it.tree.decl.pos} ${differencesOf(it)}" },
         fix = "write the code once, ${home(program, family.trees.map { it.nodes }, family.differences)}" +
             "${taking(family.differences)}, and call it from each",
+    )
+}
+
+private fun differencesOf(member: Family.Member): String {
+    val differences = member.differences.params.map { differenceOf(it) }
+    return if (differences.isEmpty()) "has the same body" else "has ${listed(differences)}"
+}
+
+/** Several functions of the same classes, for a class that all of them extend. */
+private fun ofClasses(program: Program, families: List<Family>): Finding {
+    val largest = families.maxBy { it.shared }
+    val classes = largest.trees.mapNotNull { program.parentOf(it.decl) }.distinct()
+    val names = families.map { "`${it.center.decl.name}`" }
+    return finding(
+        key = classes.map { it.key }.sorted().joinToString("|", prefix = "classes:"),
+        pos = largest.center.decl.pos,
+        message = "${listed(program.namesOf(classes))} share ${families.size} functions: ${listed(names)}",
+        evidence = families.sortedByDescending { it.shared }.map { family ->
+            val others = family.others.joinToString("; ") { "the one at ${it.tree.decl.pos} ${differencesOf(it)}" }
+            "`${family.center.decl.name}` at ${family.center.decl.pos}, ${family.shared} expressions: $others"
+        },
+        fix = "write them once, ${home(
+            program,
+            families.flatMap { family -> family.trees.map { it.nodes } },
+            families.flatMap { it.differences }.distinctBy { it.meaning },
+        )}, with a parameter for each difference",
     )
 }
 
@@ -193,34 +222,34 @@ private fun finding(key: String, pos: Pos, message: String, evidence: List<Strin
         "then say so with `// kotachi-ignore[repeated-logic]: <why they will differ>`",
 )
 
-/** Where the shared [code] goes: into a class of its own, or the one that has its members, when it uses `this`. */
-private fun home(program: Program, code: List<List<Node>>, differences: List<Difference>): String {
-    val classes = differences.filter { it.need == Need.CLASS }.map { "`${it.textA}`" }
-    val withClasses = if (classes.isEmpty()) "" else ", with one ${listed(classes)} for all"
+/** The classes that have to extend one for the shared [code], as it uses `this`; null when any function can hold it. */
+private fun classesOf(program: Program, code: List<List<Node>>, differences: List<Difference>): List<Decl>? {
     val trees = code.map { it.first().tree }.distinct()
     val owners = trees.mapNotNull { program.parentOf(it.decl) }.distinct()
     val usesInstance = code.any { nodes -> nodes.any { it.kind == CodeKind.THIS && it.name == it.tree.owner?.key } }
-    val hasMembers = differences.any { it.need == Need.MEMBER }
     // Without members of the same names, all that the copies share of `this` is what they inherit.
     val isInherited = usesInstance && trees.all { it.owner?.base != null } && canExtendOne(trees)
-    val needsClass = hasMembers || isInherited
-    if (owners.size < 2 || !needsClass) {
-        return (program.sharedCode.home(trees) ?: "where all can see it") + withClasses
+    val needsClass = differences.any { it.need == Need.MEMBER } || isInherited
+    return owners.sortedBy { it.pos }.takeIf { it.size > 1 && needsClass }
+}
+
+/** Where the shared [code] goes: into a class of its own, or the one that has its members, when it uses `this`. */
+private fun home(program: Program, code: List<List<Node>>, differences: List<Difference>): String {
+    val nested = differences.filter { it.need == Need.CLASS }.map { "`${it.textA}`" }
+    val withNested = if (nested.isEmpty()) "" else ", with one ${listed(nested)} for all"
+    val classes = classesOf(program, code, differences)
+    if (classes == null) {
+        val trees = code.map { it.first().tree }.distinct()
+        return (program.sharedCode.home(trees) ?: "where all can see it") + withNested
     }
 
     val members = differences.filter { it.need == Need.MEMBER }.map { "`${it.textA}`" }
     val withMembers = if (members.isEmpty()) "" else ", with ${listed(members)} as its members"
     // Other classes that extend the base may have members of these names.
-    val base = program.sharedCode.commonBase(owners)?.takeIf { members.isEmpty() }
+    val base = program.sharedCode.commonBase(classes)?.takeIf { members.isEmpty() }
         ?.let { "`${program.displayName(it)}`" }
-        ?: "a class that ${listed(owners.map { "`${program.displayName(it)}`" })} extend"
-    return "in $base$withMembers$withClasses"
-}
-
-private fun differenceOf(difference: Difference): String = when {
-    difference.a == null && difference.need != Need.TYPE -> "`${short(difference.textB)}` in addition"
-    difference.b == null && difference.need != Need.TYPE -> "no `${short(difference.textA)}`"
-    else -> shortPair(difference.textA, difference.textB).let { [a, b] -> "`$b` for `$a`" }
+        ?: "a class that ${listed(classes.map { "`${program.displayName(it)}`" })} extend"
+    return "in $base$withMembers$withNested"
 }
 
 private fun taking(params: List<Difference>): String {
@@ -235,13 +264,3 @@ private fun taking(params: List<Difference>): String {
     }
     return if (texts.isEmpty()) "" else ", taking ${listed(texts)}"
 }
-
-/** Two long texts from where they differ. */
-private fun shortPair(a: String, b: String): Pair<String, String> {
-    val same = a.commonPrefixWith(b).length
-    val from = if (short(a) == short(b)) (same - MAX_TEXT / 2).coerceAtLeast(0) else 0
-    val mark = if (from > 0) "…" else ""
-    return short(mark + a.drop(from)) to short(mark + b.drop(from))
-}
-
-private fun short(text: String): String = if (text.length <= MAX_TEXT) text else text.take(MAX_TEXT - 1) + "…"

@@ -117,7 +117,8 @@ private fun likeness(a: Tree, b: Tree): Shared? {
     val isMost = shared.size * QUARTERS >= maxOf(a.root.size, b.root.size) * SHARED_QUARTERS
     val isEnough = shared.size >= MIN_SHARED && shared.logic >= MIN_LOGIC &&
         shared.size >= PER_COST_GROUP * shared.cost
-    return shared.takeIf { isMost && isEnough && !onlyHandsOn(a, it) && !statesFacts(a, it) }
+    val isOwn = onlyHandsOn(a, shared) || statesFacts(a, shared) || isMirrored(a, b, shared)
+    return shared.takeIf { isMost && isEnough && !isOwn }
 }
 
 /** Two short conditions on different numbers or texts may both be right, and are easier to read apart. */

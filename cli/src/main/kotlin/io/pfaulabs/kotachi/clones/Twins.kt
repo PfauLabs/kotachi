@@ -71,3 +71,11 @@ internal fun canExtendOne(trees: List<Tree>): Boolean {
     val owners = trees.mapNotNull { it.owner }.distinct()
     return owners.withIndex().all { [index, a] -> owners.drop(index + 1).all { canExtendOne(a, it) } }
 }
+
+/** Most of [statements] set the state of their class: to share them, a base class would have to own that state. */
+internal fun setState(statements: List<Node>, differences: List<Difference>): Boolean {
+    val sets = statements.count { statement ->
+        statement.kind == CodeKind.ASSIGN && statement.kids.first().kids.singleOrNull()?.kind == CodeKind.THIS
+    }
+    return differences.any { it.need == Need.MEMBER } && sets * 2 > statements.size
+}

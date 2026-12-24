@@ -139,7 +139,8 @@ private fun judge(part: List<Aligned>): Run? {
     val pairs = shared.inputs.toMap() + shared.bound
     val isSameOutput = outputA == null || outputB == null || pairs[outputA] == outputB
     val name = outputA?.let { a.tree.localName(it) } ?: outputB?.let { b.tree.localName(it) }
-    val isGood = isSameOutput && isWorthIt(shared, shared.differences, name) &&
+    val isSame = isSameOutput && !isMirrored(a.tree, b.tree, shared)
+    val isGood = isSame && isWorthIt(shared, shared.differences, name) &&
         canHold(listOf(a.tree, b.tree), shared.differences)
     return Run(a, b, shared, name).takeIf { isGood }
 }

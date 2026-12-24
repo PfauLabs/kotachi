@@ -127,7 +127,7 @@ internal class SharedCode(private val program: Program) {
 
     private fun isCandidate(decl: Decl): Boolean = decl.kind == DeclKind.FUN &&
         decl.flags.none { it in APART } &&
-        decl.annotationUses.none { it.simpleName == "Deprecated" } &&
+        !decl.isDeprecated &&
         !(decl.name in BOILERPLATE && "override" in decl.flags) &&
         program.isProduction(decl) &&
         decl.key in program.productionLive
@@ -151,9 +151,13 @@ internal class SharedCode(private val program: Program) {
     fun canShare(trees: List<Tree>): Boolean {
         val decls = trees.map { it.decl }
         val pairs = decls.flatMapIndexed { index, a -> decls.drop(index + 1).map { b -> a to b } }
-        return pairs.none { [a, b] -> (a.fqName == b.fqName && a.unit != b.unit) || areVersions(a, b) } &&
+        return pairs.none { [a, b] -> (a.unit != b.unit && isKeptApart(a, b)) || areVersions(a, b) } &&
             home(trees) != null
     }
+
+    /** Variants of one function (`java16`, a target), or what an old API was when it froze. */
+    private fun isKeptApart(a: Decl, b: Decl): Boolean = a.fqName == b.fqName ||
+        (program.ancestors(a) + program.ancestors(b)).any { it.isDeprecated }
 
     /** Where code that all of [trees] can call would go, in words, or null when there is no such place. */
     fun home(trees: List<Tree>): String? {
@@ -202,5 +206,7 @@ private fun areVersions(a: Decl, b: Decl): Boolean {
         x != y && VERSION.containsMatchIn(x) && VERSION.containsMatchIn(y)
     }
 }
+
+private val Decl.isDeprecated: Boolean get() = annotationUses.any { it.simpleName == "Deprecated" }
 
 private fun words(decl: Decl): List<String> = WORD.findAll(decl.fqName).map { it.value.lowercase() }.toList()

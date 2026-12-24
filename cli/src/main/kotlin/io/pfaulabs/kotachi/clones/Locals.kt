@@ -13,6 +13,15 @@ private val STATEMENT_PARTS = setOf(
     CodeKind.PATTERN,
 )
 
+/**
+ * Two inputs of the copies trade places, as `left` and `right` in code and its mirror image: one function for both
+ * would have to be called with its arguments the wrong way round.
+ */
+internal fun isMirrored(a: Tree, b: Tree, shared: Shared): Boolean {
+    val names = shared.inputs.associateTo(TreeMap()) { [x, y] -> a.localName(x) to b.localName(y) }
+    return names.any { [x, y] -> x != y && names[y] == x }
+}
+
 /** Which locals of two copies stand for one another. */
 internal class Locals {
     /** Bound inside the compared code, both ways. */
