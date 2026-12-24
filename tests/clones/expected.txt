@@ -38,6 +38,15 @@ repeated-logic: `Ping.route`, `Ports.route` are the same code but for 1 place
     they share 17 of 18 expressions
     `Ports.route` at found/constants.kt:14:9 has `Ports.Companion.BASE_ROUTE` for `Ping.Companion.BASE_ROUTE`
     fix: write the code once, in `constants.kt`, taking `Ping.Companion.BASE_ROUTE` (`String`), and call it from each
+== found/enclosing.kt
+semantic-clone: `Inner.copy` does exactly what `Outer.format` does
+    the same parameters and body at found/enclosing.kt:4:9
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `Outer.format` instead and delete `Inner.copy`
+semantic-clone: `Parser.parse` does exactly what `parse` does
+    the same parameters and body at found/enclosing.kt:19:13
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `parse` from `Parser.parse`
 == found/hidden.kt
 semantic-clone: `Shop.tidy` does exactly what `Store.clean` does
     the same parameters and body at found/hidden.kt:4:17
@@ -92,6 +101,11 @@ repeated-logic: `Sums.compute`, `Means.compute` are the same code but for 1 plac
     they share 15 of 16 expressions
     `Means.compute` at found/outer.kt:12:13 has `20` for `10`
     fix: write the code once, in `Outer`, taking `10` (`Int`), and call it from each
+== found/overrides.kt
+semantic-clone: `Base.second` does exactly what `Base.first` does
+    the same parameters and body at found/overrides.kt:4:14
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: write it once, in `Base`, and call it from both
 == found/pairs.kt
 repeated-logic: `Mails`, `Texts` share 2 functions: `add`, `next`
     `add` at found/pairs.kt:7:9, 25 expressions: the one at found/pairs.kt:23:9 has the same body
