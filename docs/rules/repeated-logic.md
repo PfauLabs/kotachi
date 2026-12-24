@@ -34,11 +34,11 @@ Guards are tested under [`tests/fixtures/repeated-logic/variants/`](../../tests/
 
 - Sharing costs more than it saves. Each difference has a price, a value the least and a step that only one copy has the most, and the shared code has to be worth it. A function never needs more than seven parameters.
 - A block gives the code around it two values or more, leaves the function or a loop from the middle, or checks what the code after it relies on (`requireNotNull(x)`, then `x.length`).
-- An argument would run earlier than it does now, or once instead of twice.
-- The repeated function can be overridden, needs an instance that is not at hand, or is in a module the caller does not see.
-- Functions of modules where neither depends on the other, unless both depend on one that uses the same libraries.
+- An argument would run earlier than it does now, once instead of twice, or outside of the `try` or the null check that it needs.
+- The repeated function can be overridden, calls itself, gives a result the code cannot use, needs an instance that is not at hand, or is in a module the caller does not see.
+- Functions of modules where neither depends on the other, unless both depend on one that knows the same libraries and classes.
 - `ParserV1.parse` beside `ParserV2.parse`: each version of a format has to stay as it is.
-- Suspend functions beside others, `@Deprecated`, `expect`, `actual` and `external` functions, tests, generated and dead code.
+- `@Deprecated`, `expect`, `actual` and `external` functions, `equals`, `hashCode` and `toString`, tests, generated and dead code.
 - Short conditions with different numbers or texts, and functions that only hand different arguments to one project function.
 
 Statements in another order are other code to the rule, and so are two ways to write one thing.
