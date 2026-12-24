@@ -48,7 +48,7 @@ def compilerPluginOf = [
     'org.jetbrains.kotlin.plugin.lombok'       : 'org.jetbrains.kotlin.lombok',
     'org.gradle.kotlin.kotlin-dsl'             : 'org.jetbrains.kotlin.samWithReceiver',
 ]
-def libraryPlugins = ['maven-publish', 'java-gradle-plugin', 'com.vanniktech.maven.publish', 'com.gradle.plugin-publish']
+def libraryPlugins = ['maven-publish', 'ivy-publish', 'java-gradle-plugin', 'com.vanniktech.maven.publish', 'com.gradle.plugin-publish']
 def unsupportedPlugins = [
     'org.jetbrains.kotlin.multiplatform': 'Kotlin Multiplatform without a JVM or Android target',
     'org.jetbrains.kotlin.js'           : 'Kotlin/JS',
