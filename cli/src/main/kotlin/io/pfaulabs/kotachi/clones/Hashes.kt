@@ -15,6 +15,8 @@ internal fun hashOf(text: String): Long = text.fold(HASH_SEED) { hash, char -> m
  * in the order they come in. [rename] gives another key for a function that has copies.
  */
 internal fun Node.identity(rename: (String) -> String = { it }): Long = within.fold(HASH_SEED) { hash, node ->
+    // A member that calls itself does so on its own class, whichever that is.
+    val isSelf = node.kind == CodeKind.THIS && node.parent?.isRecursion == true
     val name = if (node.kind ==
         CodeKind.CALL
     ) {
@@ -24,8 +26,8 @@ internal fun Node.identity(rename: (String) -> String = { it }): Long = within.f
     }
     listOf(
         hashOf(node.kind.id),
-        hashOf(name),
-        hashOf(node.type.orEmpty()),
+        hashOf(if (isSelf) "" else name),
+        hashOf(if (isSelf) "" else node.type.orEmpty()),
         (node.local ?: -1).toLong(),
         (node.end - index).toLong(),
     ).fold(hash) { known, part -> mix(known, part) }

@@ -33,6 +33,15 @@ semantic-clone: `Shop.tidy` does exactly what `Store.clean` does
     the same parameters and body at found/hidden.kt:4:17
     apart from the names of locals, every name in both resolves to the same declaration
     fix: write it once, in `hidden.kt`, and call it from both
+== found/labels.kt
+semantic-clone: `ReportWriter.write` does exactly what `JsonWriter.write` does
+    the same parameters and body at found/labels.kt:23:9
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: move `JsonWriter.write` out of its class and call it from both
+semantic-clone: `Screen.title` does exactly what `header` does
+    the same parameters and body at found/labels.kt:10:5
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `header` instead and delete `Screen.title`
 == found/loopend.kt
 semantic-clone: `second` does exactly what `first` does
     the same parameters and body at found/loopend.kt:3:5

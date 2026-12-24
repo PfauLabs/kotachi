@@ -1,5 +1,6 @@
 package io.pfaulabs.kotachi.rules
 
+import io.pfaulabs.kotachi.clones.Node
 import io.pfaulabs.kotachi.clones.Tree
 import io.pfaulabs.kotachi.semantic.Decl
 
@@ -20,6 +21,10 @@ internal object SemanticClone : Rule {
     /** Shorter functions coincide by chance, or cost less than sharing them. */
     private const val MIN_SIZE = 11
     private const val MIN_LOGIC = 4
+
+    /** Longer ones do not coincide, even when they only put values together. */
+    private const val LONG_SIZE = 16
+    private const val MIN_LONG_LOGIC = 2
     private val FIXED_FLAGS = setOf("override", "main")
 
     /** The copy to keep: the one that most code can call already, then the first. */
@@ -44,9 +49,11 @@ internal object SemanticClone : Rule {
             copies(program, group.sortedWith(order.thenBy(canonicalOrder(program)) { it.decl }))
         }
 
+    private fun hasEnough(root: Node): Boolean = (root.size >= MIN_SIZE && root.logic >= MIN_LOGIC) ||
+        (root.size >= LONG_SIZE && root.logic >= MIN_LONG_LOGIC)
+
     /** [tree] is reported with its copies. One that a framework calls has to stay, whatever it repeats. */
-    fun isCandidate(program: Program, tree: Tree): Boolean = tree.root.size >= MIN_SIZE &&
-        tree.root.logic >= MIN_LOGIC &&
+    fun isCandidate(program: Program, tree: Tree): Boolean = hasEnough(tree.root) &&
         tree.decl.flags.none { it in FIXED_FLAGS } &&
         tree.decl.annotationUses.all { program.isInertAnnotationName(it.fqName) } &&
         !program.hasAnyAnnotation(tree.decl, program.models.roots().entryAnnotations())
