@@ -5,6 +5,7 @@ import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaVariableSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.lexer.KtTokens
+import org.jetbrains.kotlin.psi.KtClassBody
 import org.jetbrains.kotlin.psi.KtDeclaration
 import org.jetbrains.kotlin.psi.KtDestructuringDeclaration
 import org.jetbrains.kotlin.psi.KtLambdaExpression
@@ -57,9 +58,18 @@ internal fun keywords(property: KtProperty): String = listOfNotNull(
     "by".takeIf { property.hasDelegate() },
 ).joinToString(" ")
 
+/** Code calls a function of an object by its name. */
+private fun memberName(function: KtNamedFunction): String =
+    if (function.parent is KtClassBody) function.name.orEmpty() else ""
+
 private fun FunctionReader.localFunction(element: KtNamedFunction) {
     val local = CodeLocal(builder.declare(element, element.name ?: "fun"), with(session) { element.symbol.returnType })
-    builder.local(CodeKind.LAMBDA, "fun ${element.modifierList?.text.orEmpty()}", element, local) {
+    builder.local(
+        CodeKind.LAMBDA,
+        listOf("fun", element.modifierList?.text.orEmpty(), memberName(element)).joinToString(" "),
+        element,
+        local,
+    ) {
         element.receiverTypeReference?.let { bindReceiver(element, it, with(session) { it.type }) }
         element.valueParameters.forEach { bind(it) }
         readAll(listOf(element.bodyExpression))

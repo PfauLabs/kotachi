@@ -18,7 +18,7 @@ internal object SemanticClone : Rule {
     )
 
     /** Shorter functions coincide by chance, or cost less than sharing them. */
-    private const val MIN_SIZE = 12
+    private const val MIN_SIZE = 11
     private const val MIN_LOGIC = 4
     private val FIXED_FLAGS = setOf("override", "main")
 
@@ -51,7 +51,7 @@ internal object SemanticClone : Rule {
                 original == null -> kept += tree
 
                 // Users of a published module call the copy too: it has to stay.
-                !program.isOutsideApi(tree.decl) -> findings += finding(program, original.decl, tree.decl)
+                !program.isOutsideApi(tree.decl) -> findings += finding(program, original, tree)
             }
         }
 
@@ -59,14 +59,18 @@ internal object SemanticClone : Rule {
     }
 
     /** There is a place that both can use. Two files of one name are variants of each other (`java16`, a target). */
-    private fun canShare(program: Program, a: Tree, b: Tree): Boolean =
-        (a.decl.fqName != b.decl.fqName || a.decl.pos.file == b.decl.pos.file) &&
-            program.sharedCode.home(listOf(a, b)) != null
+    private fun canShare(program: Program, a: Tree, b: Tree): Boolean {
+        val isVariant = a.decl.fqName == b.decl.fqName && a.decl.pos.file != b.decl.pos.file
+        val callsSuper = a.callsSuper && a.owner != b.owner
+        return !isVariant && !callsSuper && program.sharedCode.home(listOf(a, b)) != null
+    }
 
-    private fun finding(program: Program, original: Decl, copy: Decl): Finding {
+    private fun finding(program: Program, originalTree: Tree, copyTree: Tree): Finding {
+        val original = originalTree.decl
+        val copy = copyTree.decl
         val [name, originalName] = program.namesOf(listOf(copy, original))
         val share = if (!program.canName(copy, original)) {
-            "move $originalName to where both can see it and call it from both"
+            "write it once, ${program.sharedCode.home(listOf(originalTree, copyTree)).orEmpty()}, and call it from both"
         } else if (program.needsInstance(original) && original.parent != copy.parent) {
             "move $originalName out of its class and call it from both"
         } else {

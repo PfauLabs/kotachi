@@ -26,5 +26,10 @@ internal fun shortName(key: String): String {
 /** `pad` for `:app/main|fun|demo.Table.pad(kotlin.String)`. */
 internal fun simpleName(key: String): String = pathOf(key).last()
 
+/** `demo.Table.pad` for `:app/main|fun|demo.Table.pad(kotlin.String)`. */
+internal fun fullName(key: String): String = pathOf(key).joinToString(".")
+
 private fun pathOf(key: String): List<String> =
-    key.removePrefix("?.").substringAfterLast('|').substringBefore('(').substringBefore('[').split('.')
+    key.removePrefix("?.").substringAfterLast('|').substringBefore('(').substringBefore('[').substringBefore('<').split(
+        '.',
+    )

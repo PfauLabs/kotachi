@@ -60,7 +60,7 @@ internal class Node(val tree: Tree, val index: Int, private val code: Code, val 
 
     /** The source on one line. */
     val source: String
-        get() = if (kind == CodeKind.THIS) {
+        get() = if (kind == CodeKind.THIS || (kind == CodeKind.LOCAL && code.locals[local ?: 0] == "this")) {
             "this"
         } else {
             code.text.substring(field(START), field(STOP)).replace(Regex("\\s+"), " ").trim()
@@ -108,6 +108,7 @@ internal class Tree(val decl: Decl, private val code: Code, val owner: Owner? = 
     val root: Node = nodes.first()
     val params: List<Node> = root.kids.takeWhile { it.kind == CodeKind.BIND }
     val statements: List<Node> = root.kids.drop(params.size)
+    val callsSuper: Boolean = nodes.any { it.kind == CodeKind.SUPER }
     val isSuspend: Boolean = root.name.startsWith("suspend")
 
     /** Where each local gets its name. */

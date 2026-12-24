@@ -22,7 +22,11 @@ internal class Run(
     val shared: Shared,
     /** The local that the statements give to the code after them. */
     val output: String?,
-)
+) {
+    /** The value of the statements is what the function returns. */
+    val givesResult: Boolean get() = output == null &&
+        a.nodes.any { it.kind == CodeKind.RETURN && it.kids.isNotEmpty() }
+}
 
 /** The same statements in several functions. */
 internal class Cluster(val best: Run, val others: List<Run>, val differences: List<Difference>) {

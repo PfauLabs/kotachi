@@ -7,6 +7,9 @@ internal enum class Need(val cost: Int) {
 
     /** A member that the classes of both copies have by the same name. */
     MEMBER(cost = 1),
+
+    /** One class in the place of two that the classes of the copies have inside. */
+    CLASS(cost = 2),
     TYPE(cost = 2),
 
     /** A lambda or a function reference. */
@@ -19,6 +22,9 @@ internal enum class Need(val cost: Int) {
     IMPOSSIBLE(cost = 1000),
 }
 
+/** The type of `null`. */
+internal const val NULL_TYPE = "kotlin.Nothing?"
+
 /** One place where two pieces of code differ; [a] or [b] is null when only the other has code there. */
 internal data class Difference(
     val need: Need,
@@ -28,9 +34,22 @@ internal data class Difference(
     val textB: String,
     /** Equal for places that one parameter serves. */
     val meaning: String,
+    /** A type that the code asks for at run time, as in `is T` and `T::class`. */
+    val isReified: Boolean = false,
 ) {
-    /** The type of the value or the result. */
-    val type: String get() = shortType((a ?: b)?.type ?: "value")
+    /** The type of the value or the result, nullable when it is in one of the copies. */
+    val type: String
+        get() {
+            val types = listOfNotNull(a?.type, b?.type)
+            val known = types.firstOrNull { it != NULL_TYPE } ?: "value"
+            return shortType(if (types.any { it.endsWith("?") }) nullable(known) else known)
+        }
+}
+
+private fun nullable(type: String): String = when {
+    type.endsWith("?") -> type
+    "->" in type -> "($type)?"
+    else -> "$type?"
 }
 
 /** What two pieces of code have in common. */
@@ -48,16 +67,16 @@ internal class Shared(
     val cost: Int get() = differences.totalCost()
 }
 
-/** A base class with many members costs little more than one with a few. */
-private const val MAX_MEMBER_COST = 3
+/** A base class with many members, or several classes that move, cost little more than one. */
+private const val MAX_SHARED_COST = 3
 
-internal fun List<Difference>.totalCost(): Int {
-    val [members, others] = partition { it.need == Need.MEMBER }
-    return others.sumOf { it.need.cost } + minOf(members.size, MAX_MEMBER_COST)
-}
+internal fun List<Difference>.totalCost(): Int = params.sumOf { it.need.cost } +
+    listOf(Need.MEMBER, Need.CLASS).sumOf { need -> minOf(count { it.need == need } * need.cost, MAX_SHARED_COST) }
 
 /** Those that become parameters of a function. */
-internal val List<Difference>.params: List<Difference> get() = filter { it.need != Need.MEMBER }
+internal val List<Difference>.params: List<Difference> get() = filter {
+    it.need != Need.MEMBER && it.need != Need.CLASS
+}
 
 /** [this] with what [more] needs too, both seen from one first copy. */
 internal fun List<Difference>.with(more: List<Difference>): List<Difference> {

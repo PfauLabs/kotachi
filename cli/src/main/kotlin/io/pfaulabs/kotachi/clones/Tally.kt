@@ -4,8 +4,6 @@ import io.pfaulabs.kotachi.semantic.CodeKind
 import java.util.TreeMap
 import java.util.TreeSet
 
-private const val NULL_TYPE = "kotlin.Nothing?"
-
 /** What two pieces of code share so far, and where they differ. */
 internal class Tally(private val twins: Twins, private val locals: Locals) {
     var size = 0
@@ -13,6 +11,9 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
     var logic = 0
         private set
     val differences = ArrayList<Difference>()
+
+    /** Locals from outside the compared code that stand for one another. */
+    val inputs = LinkedHashSet<Pair<Int, Int>>()
 
     fun count(node: Node) {
         size += node.ownSize
@@ -23,6 +24,7 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         size += other.size
         logic += other.logic
         differences += other.differences
+        inputs += other.inputs
     }
 
     /** The differences as parameters: one for each thing, however often it differs. */
@@ -30,23 +32,25 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         val differences = TreeMap<String, Difference>()
         for (difference in this.differences) {
             differences.merge(difference.meaning, difference) { known, next ->
-                if (known.need < next.need) next else known
+                if (known.need < next.need || next.isReified) next else known
             }
         }
 
         val ordered = differences.values.sortedWith(compareBy({ (it.a ?: it.b)?.index ?: -1 }, { it.meaning }))
-        return Shared(size, logic, ordered, locals.inputs, locals.bound)
+        return Shared(size, logic, ordered, inputs, locals.bound)
     }
 
     /** Passes what the nodes themselves are about, with the code below them shared. */
     fun addHead(x: Node, y: Node) {
         val need = headNeed(x, y)
         when {
-            need == Need.TYPE -> addType(x.name, y.name)
+            need == Need.TYPE -> addType(x.name, y.name, isReified = x.parent?.kind !in CREATING)
 
             need != null -> {
                 val meaning = "head|${x.label}|${y.label}"
-                differences += Difference(need, x, y, headText(x), headText(y), meaning)
+                val [textX, textY] = listOf(::headText, ::longHeadText).map { it(x) to it(y) }
+                    .let { texts -> texts.firstOrNull { (a, b) -> a != b } ?: texts.last() }
+                differences += Difference(need, x, y, textX, textY, meaning)
             }
         }
     }
@@ -57,6 +61,11 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
             differences += Difference(Need.MEMBER, x, y, name, name, "member|$name")
             addTypes(x, y)
         }
+    }
+
+    /** Both use a class of their own by the name [nested]. */
+    fun addClass(nested: String) {
+        differences += Difference(Need.CLASS, null, null, nested, nested, "class|$nested")
     }
 
     fun addWhole(x: Node, y: Node) {
@@ -82,16 +91,24 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         }
     }
 
-    private fun addType(typeX: String, typeY: String) {
+    private fun addType(typeX: String, typeY: String, isReified: Boolean = false) {
+        twins.nestedClass(typeX, typeY)?.let {
+            addClass(it)
+            return
+        }
+
         val [partX, partY] = differingPart(typeX, typeY)
         // The nullable type does for both when the code on it is the same.
         val isNullability = partX.removeSuffix("?") == partY.removeSuffix("?") || "?" in setOf(partX, partY)
         if (!isNullability) {
             val meaning = "type|$partX|$partY"
-            differences += Difference(Need.TYPE, null, null, shortType(partX), shortType(partY), meaning)
+            differences += Difference(Need.TYPE, null, null, shortType(partX), shortType(partY), meaning, isReified)
         }
     }
 }
+
+/** Their type arguments are mostly erased. */
+private val CREATING = setOf(CodeKind.CALL, CodeKind.NEW, CodeKind.TYPE)
 
 private val CALLABLE = TreeSet(setOf(CodeKind.CALL, CodeKind.NEW, CodeKind.GET, CodeKind.READ))
 
@@ -111,5 +128,7 @@ private fun headNeed(x: Node, y: Node): Need? = when {
 }
 
 private fun operator(node: Node): String = node.name.substringBefore(' ')
+
+private fun longHeadText(node: Node): String = fullName(node.name)
 
 private fun headText(node: Node): String = if (node.kind == CodeKind.OPERATOR) operator(node) else shortName(node.name)

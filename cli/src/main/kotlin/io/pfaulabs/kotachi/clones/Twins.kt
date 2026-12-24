@@ -2,15 +2,7 @@ package io.pfaulabs.kotachi.clones
 
 import io.pfaulabs.kotachi.semantic.CodeKind
 
-private val MEMBER_KINDS = setOf(
-    CodeKind.THIS,
-    CodeKind.GET,
-    CodeKind.READ,
-    CodeKind.CALL,
-    CodeKind.NEW,
-    CodeKind.CONSTANT,
-    CodeKind.TYPE,
-)
+private val MEMBER_KINDS = setOf(CodeKind.THIS, CodeKind.GET, CodeKind.READ, CodeKind.CALL)
 
 /** Two functions; when they are members of two classes that could extend one, equal names in the classes match. */
 internal class Twins(a: Tree, b: Tree) {
@@ -19,16 +11,42 @@ internal class Twins(a: Tree, b: Tree) {
     private val areTwins = a.owner != null && b.owner != null && a.owner.key != b.owner.key &&
         a.decl.unit == b.decl.unit && canExtendOne(a.owner, b.owner)
 
-    private fun canExtendOne(a: Owner, b: Owner): Boolean = a.base == b.base || a.base == null || b.base == null
+    /** They extend one class already, one of them the other, or one of them none. */
+    private fun canExtendOne(a: Owner, b: Owner): Boolean =
+        a.base == null || b.base == null || a.base in setOf(b.base, b.key) || b.base == a.key
 
     private fun ownerPattern(tree: Tree): Regex? = tree.owner?.key?.substringAfterLast('|')
         ?.let { Regex("""(:[^|]*\|\w+\|)?${Regex.escape(it)}(?![\w$])""") }
 
-    /** `this.cached`, `Result()` or `LIMIT` of two classes that both have one. */
-    fun areMembers(x: Node, y: Node): Boolean = areTwins && x.kind == y.kind && x.kind in MEMBER_KINDS &&
-        x.label != y.label && areSame(x.name, y.name)
+    /** `this`, `this.cached` or `this.load()` in two classes that both have one. */
+    fun areMembers(x: Node, y: Node): Boolean {
+        val name = commonName(x.name, y.name)
+        val isMember = if (x.kind == CodeKind.THIS) name in OWNERS else name != null && MEMBER.matches(name)
+        return x.kind == y.kind && x.kind in MEMBER_KINDS && x.label != y.label && isMember
+    }
 
-    /** Keys or types that are the same but for the class they are in. */
-    fun areSame(x: String, y: String): Boolean =
-        areTwins && ownerA != null && ownerB != null && x.replace(ownerA, "~") == y.replace(ownerB, "~")
+    /** The classes themselves, or types with them. Classes of the same name in the two are still two classes. */
+    fun areSame(x: String, y: String): Boolean = commonName(x, y)?.let { !NESTED.containsMatchIn(it) } == true
+
+    /** The class that both have inside by one name, when the keys or types are the same but for which one it is. */
+    fun nestedClass(x: String, y: String): String? = commonName(x, y)?.takeIf { x != y }
+        ?.let { NESTED_CLASS.find(it) }?.let { it.groupValues[1] }
+
+    /** What the keys or types are with the class of each copy left out, if that is the same. */
+    private fun commonName(x: String, y: String): String? = if (areTwins && ownerA != null && ownerB != null) {
+        x.replace(ownerA, OWNER).takeIf { it == y.replace(ownerB, OWNER) }
+    } else {
+        null
+    }
+
+    private companion object {
+        const val OWNER = "~"
+        val OWNERS = setOf(OWNER, "$OWNER.Companion")
+
+        val NESTED_CLASS = Regex("""~\.(?!Companion\b)([A-Z]\w*)""")
+        val NESTED = Regex("""~\.\w""")
+
+        /** Of the class itself or its companion, not of another class in it. */
+        val MEMBER = Regex("""(\?\.)?~\.(Companion\.)?\w+([(\[].*)?""")
+    }
 }

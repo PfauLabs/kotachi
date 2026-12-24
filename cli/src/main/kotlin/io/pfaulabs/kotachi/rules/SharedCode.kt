@@ -11,9 +11,16 @@ import java.util.HashMap // determinism: lookup only
 import java.util.TreeMap
 import java.util.TreeSet
 
-private val VERSION = Regex("""v?\d+|v\d+(alpha|beta)?\d*""")
+/** The end of a word that names a version: `v2`, `ParserV2`, `ipv6`. */
+private val VERSION = Regex("""v\d+$""")
 private val WORD = Regex("""[A-Z]?[a-z]+\d*|[A-Z]+(?![a-z])\d*|\d+""")
+
+/** Deeper hierarchies do not occur; a broken one could go round. */
+private const val MAX_BASES = 20
 private val EXTENDING = setOf(DeclKind.CLASS, DeclKind.OBJECT, DeclKind.COMPANION)
+
+/** Everyone writes them alike. */
+private val BOILERPLATE = setOf("equals", "hashCode", "toString")
 private val APART = setOf("expect", "actual", "external")
 
 /** The quoted names of [decls], each with as much of its path, parameters or module as tells it from the others. */
@@ -29,29 +36,68 @@ internal fun Program.namesOf(decls: List<Decl>): List<String> {
     return decls.map { "`${way(it)}`" }
 }
 
-/** [from] sees the function [to] of a module it depends on: it is not private to another file or class. */
+/** [from] can call the function [to]: it is in a module that is visible, and not private to another file or class. */
 internal fun Program.canName(from: Decl, to: Decl): Boolean = when {
+    to.unit !in sharedCode.modules.visible(from.unit) -> false
+    to.visibility == "internal" -> from.unit == to.unit
     !to.isPrivate -> true
     to.parent == null -> from.pos.file == to.pos.file
     else -> ancestors(from).any { it.key == to.parent }
 }
 
-/** The functions of a program that may share code, and where the shared code could go. */
-internal class SharedCode(private val program: Program) {
-    /** Functions that people maintain and that run, in the order of the source. */
-    val trees: List<Tree> = program.decls.values.filter { isCandidate(it) }
-        .mapNotNull { decl -> decl.code?.let { Tree(decl, it, owner(decl)) } }
-        .sorted()
+/** The modules of a program, by what their code can see. */
+internal class Modules(private val program: Program) {
     private val visibleUnits = HashMap<String, Set<String>>() // determinism: lookup only
 
     private val packagesByUnit: Map<String, Set<String>> by lazy {
         val packages = TreeMap<String, TreeSet<String>>()
-        for (tree in this.trees) {
+        for (tree in program.sharedCode.trees) {
             packages.getOrPut(tree.decl.unit) { TreeSet() } += tree.libraryPackages()
         }
 
         packages
     }
+
+    /** The shared code would be public in a module that has none of the copies. */
+    fun needsOtherModule(trees: List<Tree>): Boolean {
+        val units = trees.map { it.decl.unit }.distinct()
+        return units.none { home -> units.all { home in visible(it) } }
+    }
+
+    /** One of [units] that the others depend on, or else the closest module that all of them depend on. */
+    fun homeOf(units: List<String>, trees: List<Tree>): String? {
+        val common = units.map { visible(it) }.reduce { known, next -> known.filterTo(TreeSet()) { it in next } }
+        return units.firstOrNull { it in common }
+            ?: common.filter { program.units[it]?.isTest == false && hasLibraries(it, trees) }
+                .maxByOrNull { visible(it).size }
+    }
+
+    /** Every library that the code uses is one that the module uses too. */
+    private fun hasLibraries(unit: String, trees: List<Tree>): Boolean {
+        val known = visible(unit).flatMapTo(TreeSet()) { packagesByUnit[it].orEmpty() }
+        return trees.all { tree -> tree.libraryPackages().all { it in known } }
+    }
+
+    /** [from] itself and the units it depends on. */
+    fun visible(from: String): Set<String> = visibleUnits.getOrPut(from) {
+        val seen = sortedSetOf(from)
+        val queue = ArrayDeque(listOf(from))
+        while (queue.isNotEmpty()) {
+            program.units[queue.removeFirst()]?.dependencies.orEmpty().filter { seen.add(it) }.forEach { queue += it }
+        }
+
+        seen
+    }
+}
+
+/** The functions of a program that may share code, and where the shared code could go. */
+internal class SharedCode(private val program: Program) {
+    val modules = Modules(program)
+
+    /** Functions that people maintain and that run, in the order of the source. */
+    val trees: List<Tree> = program.decls.values.filter { isCandidate(it) }
+        .mapNotNull { decl -> decl.code?.let { Tree(decl, it, owner(decl)) } }
+        .sorted()
 
     private fun owner(decl: Decl): Owner? {
         val owner = program.parentOf(decl) ?: return null
@@ -68,6 +114,7 @@ internal class SharedCode(private val program: Program) {
         decl.code != null &&
         decl.flags.none { it in APART } &&
         decl.annotationUses.none { it.simpleName == "Deprecated" } &&
+        !(decl.name in BOILERPLATE && "override" in decl.flags) &&
         program.isProduction(decl) &&
         decl.key in program.productionLive
 
@@ -106,7 +153,7 @@ internal class SharedCode(private val program: Program) {
             owner != null -> "in `${program.displayName(owner)}`"
             files.size == 1 -> "in `${files.single().substringAfterLast('/')}`"
             units.size == 1 -> "in `${commonPackage(decls)}`"
-            else -> homeUnit(units, trees)?.let { "in `${program.units[it]?.projectPath ?: it}`" }
+            else -> modules.homeOf(units, trees)?.let { "in `${program.units[it]?.projectPath ?: it}`" }
         }
     }
 
@@ -118,30 +165,16 @@ internal class SharedCode(private val program: Program) {
         return common.joinToString(".").ifEmpty { program.units[decls.first().unit]?.projectPath ?: ":" }
     }
 
-    /** One of [units] that the others depend on, or else the closest module that all of them depend on. */
-    private fun homeUnit(units: List<String>, trees: List<Tree>): String? {
-        val common = units.map { visible(it) }.reduce { known, next -> known.filterTo(TreeSet()) { it in next } }
-        return units.firstOrNull { it in common }
-            ?: common.filter { program.units[it]?.isTest == false && hasLibraries(it, trees) }
-                .maxByOrNull { visible(it).size }
-    }
-
-    /** Every library that the code uses is one that the module uses too. */
-    private fun hasLibraries(unit: String, trees: List<Tree>): Boolean {
-        val known = visible(unit).flatMapTo(TreeSet()) { packagesByUnit[it].orEmpty() }
-        return trees.all { tree -> tree.libraryPackages().all { it in known } }
-    }
-
-    /** [from] itself and the units it depends on. */
-    fun visible(from: String): Set<String> = visibleUnits.getOrPut(from) {
-        val seen = sortedSetOf(from)
-        val queue = ArrayDeque(listOf(from))
-        while (queue.isNotEmpty()) {
-            program.units[queue.removeFirst()]?.dependencies.orEmpty().filter { seen.add(it) }.forEach { queue += it }
+    /** The class of the project that all of [owners] extend, the closest one. */
+    fun commonBase(owners: List<Decl>): Decl? {
+        val bases = owners.map { owner ->
+            generateSequence(owner) { baseOf(it) }.take(MAX_BASES).toList()
         }
-
-        seen
+        return bases.first().firstOrNull { base -> bases.all { base in it } }
     }
+
+    private fun baseOf(decl: Decl): Decl? = decl.supertypes.mapNotNull { program.decls[it.substringBefore('<')] }
+        .firstOrNull { it.kind == DeclKind.CLASS }
 }
 
 /** `v1.parse` and `v2.parse`: each version of a format has to stay as it is. */
@@ -149,10 +182,8 @@ private fun areVersions(a: Decl, b: Decl): Boolean {
     val wordsA = words(a)
     val wordsB = words(b)
     return wordsA.size == wordsB.size && wordsA.zip(wordsB).any { (x, y) ->
-        x != y && VERSION.matches(x.trailingVersion()) && VERSION.matches(y.trailingVersion())
+        x != y && VERSION.containsMatchIn(x) && VERSION.containsMatchIn(y)
     }
 }
 
 private fun words(decl: Decl): List<String> = WORD.findAll(decl.fqName).map { it.value.lowercase() }.toList()
-
-private fun String.trailingVersion(): String = Regex("""v?\d+$""").find(this)?.value.orEmpty()

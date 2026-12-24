@@ -60,8 +60,17 @@ private fun resultOf(statement: Node): Node? =
 private fun endsAlike(place: Place, helper: Tree): Boolean = place.last == place.tree.statements.last() &&
     isSameType(place.tree.root.type, helper.root.type)
 
-private fun isSameType(type: String?, wanted: String?): Boolean =
-    type == wanted || wanted == null || '$' in wanted || type == wanted.removeSuffix("?")
+private val TYPE_PARAMETER = Regex("""\$\d+""")
+
+/** The type is [wanted], which may have type parameters of the helper in it, or the same but never null. */
+private fun isSameType(type: String?, wanted: String?): Boolean {
+    if (type == wanted || wanted == null) {
+        return true
+    }
+
+    val pattern = wanted.removeSuffix("?").split(TYPE_PARAMETER).joinToString(".+") { Regex.escape(it) }
+    return type != null && Regex(pattern).matches(type)
+}
 
 /** One attempt to read the code at [place] as the body of [helper]. */
 private class Match(private val host: Tree, private val helper: Tree, private val place: Place) {
@@ -81,7 +90,16 @@ private class Match(private val host: Tree, private val helper: Tree, private va
         }
 
         val arguments = TreeMap<String, String>()
-        given.forEach { [param, node] -> arguments[if (param < 0) "this" else helper.localName(param)] = node.source }
+        given.filterKeys { it != INSTANCE }.forEach { [param, node] ->
+            arguments[helper.localName(param)] = node.source
+        }
+        // A call names one receiver: of an extension in a class, the class is the caller's own.
+        val instance = given[INSTANCE]
+        if (instance != null && "this" in arguments && instance.kind != CodeKind.THIS) {
+            return null
+        }
+
+        instance?.let { arguments.putIfAbsent("this", it.source) }
         val size = pairs.sumOf { it.first.size } - given.values.sumOf { it.size }
         return Repeat(host, helper, place, arguments, size, pairs.sumOf { it.second.logic })
     }

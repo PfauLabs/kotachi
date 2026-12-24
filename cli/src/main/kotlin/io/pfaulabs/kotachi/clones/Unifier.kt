@@ -33,6 +33,7 @@ internal class Unifier(a: Tree, b: Tree) {
 
     /** Nodes of one kind with as many children. */
     private fun unifyAlike(x: Node, y: Node) {
+        val nested = twins.nestedClass(x.name, y.name)
         val parts = attempt {
             when {
                 isSameHead(x, y) -> {
@@ -45,13 +46,18 @@ internal class Unifier(a: Tree, b: Tree) {
                     tally.addMember(x, y)
                 }
 
+                nested != null -> {
+                    tally.count(x)
+                    tally.addClass(nested)
+                }
+
                 else -> tally.addHead(x, y)
             }
             unifyKids(x, y)
         }
         // What no parameter can carry by itself, a function that gives the whole value can.
         val isStuck = parts.differences.any { it.need == Need.IMPOSSIBLE }
-        val isOther = !isSameHead(x, y) && !twins.areMembers(x, y)
+        val isOther = !isSameHead(x, y) && !twins.areMembers(x, y) && nested == null
         val whole = if (isStuck || isOther) attempt { tally.addWhole(x, y) } else null
         tally += whole?.takeIf { it.differences.totalCost() < parts.differences.totalCost() } ?: parts
     }
@@ -83,7 +89,12 @@ internal class Unifier(a: Tree, b: Tree) {
     private fun unifyLocals(x: Node, y: Node) {
         val localX = x.local
         val localY = y.local
-        if (localX != null && localY != null && locals.match(localX, localY)) {
+        val isInput = localX != null && localY != null && locals.areOuter(localX, localY)
+        if (isInput) {
+            tally.inputs += localX to localY
+        }
+
+        if (isInput || (localX != null && locals.bound[localX] == localY)) {
             tally.count(x)
             tally.addTypes(x, y)
         } else {

@@ -17,22 +17,14 @@ internal class Locals {
     /** Bound inside the compared code, both ways. */
     val bound = TreeMap<Int, Int>()
     private val boundBack = TreeMap<Int, Int>()
-    val inputs = LinkedHashSet<Pair<Int, Int>>()
 
     fun bind(x: Int, y: Int) {
         bound[x] = y
         boundBack[y] = x
     }
 
-    /** Whether they are the same in both copies; two from outside the compared code are an input of it. */
-    fun match(x: Int, y: Int): Boolean {
-        if (x !in bound && y !in boundBack) {
-            inputs += x to y
-            return true
-        }
-
-        return bound[x] == y
-    }
+    /** Both are from outside the compared code. */
+    fun areOuter(x: Int, y: Int): Boolean = x !in bound && y !in boundBack
 
     /** What passing both pieces of code to a shared function takes. */
     fun needOf(x: Node, y: Node): Need = when {

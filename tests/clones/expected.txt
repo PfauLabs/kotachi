@@ -17,7 +17,7 @@ repeated-logic: `quoted`, `wrapped` are the same code but for 1 place
 semantic-clone: `Shop.tidy` does exactly what `Store.clean` does
     the same parameters and body at found/hidden.kt:4:17
     apart from the names of locals, every name in both resolves to the same declaration
-    fix: move `Store.clean` to where both can see it and call it from both
+    fix: write it once, in `hidden.kt`, and call it from both
 == found/literals.kt
 repeated-logic: `minutes`, `hours` are the same code but for 2 places
     they share 24 of 26 expressions

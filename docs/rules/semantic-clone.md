@@ -24,7 +24,7 @@ Keep one copy where both callers can see it, and call it from the other place.
 
 Guards are tested under [`tests/fixtures/semantic-clone/variants/`](../../tests/fixtures/semantic-clone/variants/):
 
-- Functions with fewer than 12 expressions, or a difference in any literal, type, operator or resolved name. [`repeated-logic`](repeated-logic.md) reports those that differ in a few places.
+- Functions with fewer than 11 expressions, or a difference in any literal, type, operator or resolved name. [`repeated-logic`](repeated-logic.md) reports those that differ in a few places.
 - `override` functions, functions with an annotation a framework reads, `main`, `@Deprecated`, `expect`/`actual`/`external` declarations, tests and generated code.
 - Copies in modules where neither depends on the other, unless both depend on one that uses the same libraries.
 - Variants with one qualified name (Multi-Release JAR sources, platform source sets).

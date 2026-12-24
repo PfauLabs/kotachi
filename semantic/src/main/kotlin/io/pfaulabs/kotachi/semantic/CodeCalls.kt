@@ -127,8 +127,9 @@ internal fun FunctionReader.name(element: KtSimpleNameExpression, whole: KtQuali
 
         symbol is KaVariableSymbol -> {
             val access = with(session) { element.resolveToCall()?.successfulVariableAccessCall() }
-            builder.node(names.kindOf(symbol), safe(whole) + key, at, builder.typeOf(at)) {
-                access?.let { receivers(it, at) }
+            val kind = names.kindOf(symbol)
+            builder.node(kind, safe(whole) + key, at, builder.typeOf(at)) {
+                access?.takeIf { kind != CodeKind.CONSTANT }?.let { receivers(it, at) }
             }
         }
 

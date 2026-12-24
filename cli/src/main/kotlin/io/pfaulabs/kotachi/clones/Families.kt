@@ -5,7 +5,7 @@ import java.util.TreeMap
 import java.util.TreeSet
 
 /** Too little code for a function of its own. */
-private const val MIN_SHARED = 12
+private const val MIN_SHARED = 11
 private const val MIN_LOGIC = 4
 
 /** Shorter functions that give a `Boolean` state one fact. */
@@ -103,6 +103,10 @@ private fun gather(center: Tree, others: Set<Tree>, canShare: (List<Tree>) -> Bo
 
 /** What [a] and [b] share when that is most of both and the rest can become parameters. */
 private fun likeness(a: Tree, b: Tree): Shared? {
+    if (a.owner != b.owner && (a.callsSuper || b.callsSuper)) {
+        return null
+    }
+
     val shared = Unifier(a, b).unifyFunctions(a, b)
     val isMost = shared.size * QUARTERS >= maxOf(a.root.size, b.root.size) * SHARED_QUARTERS
     val isEnough = shared.size >= MIN_SHARED && shared.logic >= MIN_LOGIC &&
