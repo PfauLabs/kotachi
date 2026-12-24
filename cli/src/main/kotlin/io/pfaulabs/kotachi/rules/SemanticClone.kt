@@ -28,7 +28,7 @@ internal object SemanticClone : Rule {
     private val FIXED_FLAGS = setOf("override", "main")
 
     /** The copy to keep: the one that most code can call already. */
-    private fun canonicalOrder(program: Program) = compareBy<Decl>(
+    private fun canonicalOrder(program: Program): Comparator<Decl> = compareBy(
         { !program.isOutsideApi(it) },
         { program.needsInstance(it) },
         { it.modality != "final" },
