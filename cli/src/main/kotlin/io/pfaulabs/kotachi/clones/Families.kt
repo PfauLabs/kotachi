@@ -82,12 +82,16 @@ private fun gather(center: Tree, others: Set<Tree>, canShare: (List<Tree>) -> Bo
     var shared = center.root.size
     val members = ArrayList<Family.Member>()
     val likes = others.mapNotNull { other -> likeness(center, other)?.let { other to it } }
-        .sortedBy { (_, likeness) -> likeness.cost }
+        .sortedBy { [_, likeness] -> likeness.cost }
     for ([tree, likeness] in likes) {
         val all = differences.with(likeness.differences)
         val least = minOf(shared, likeness.size)
         val isServed = least >= PER_COST_GROUP * all.totalCost() && inputs + all.params.size <= MAX_PARAMS
-        val trees = listOf(center) + members.map { it.tree } + tree
+        val trees = buildList {
+            add(center)
+            members.mapTo(this) { it.tree }
+            add(tree)
+        }
         if (isServed && canShare(trees) && canHold(trees, all)) {
             differences = all
             shared = least
@@ -126,5 +130,5 @@ private fun onlyHandsOn(tree: Tree, shared: Shared): Boolean {
     val call = if (last.kind == CodeKind.RETURN) last.kids.singleOrNull() ?: last else last
     val isOwnCall = call.kind == CodeKind.CALL && EXT_PREFIX !in call.name
     return isOwnCall && shared.size - call.size < MIN_SHARED &&
-        shared.differences.all { it.need <= Need.TYPE && (it.a == null || it.a.index in call.range) }
+        shared.differences.all { (val need, val a) -> need <= Need.TYPE && (a == null || a.index in call.range) }
 }

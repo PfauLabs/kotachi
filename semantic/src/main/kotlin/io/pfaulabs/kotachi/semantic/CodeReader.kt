@@ -64,8 +64,14 @@ internal class FunctionReader(val session: KaSession, val builder: CodeBuilder, 
     fun read() {
         val resultType = with(session) { function.symbol.returnType }
         val isComposable = function.annotationEntries.any { it.shortName?.asString() == "Composable" }
-        val label =
-            listOfNotNull("composable".takeIf { isComposable }) + modifiers(function, FUNCTION_MODIFIERS) + bounds()
+        val label = buildList {
+            if (isComposable) {
+                add("composable")
+            }
+
+            addAll(modifiers(function, FUNCTION_MODIFIERS))
+            addAll(bounds())
+        }
         builder.node(CodeKind.FUNCTION, label.joinToString(" "), function, resultType) {
             function.receiverTypeReference?.let { bindReceiver(function, it, with(session) { it.type }) }
             function.valueParameters.forEach { bind(it, modifiers(it, PARAMETER_MODIFIERS).joinToString(" ")) }

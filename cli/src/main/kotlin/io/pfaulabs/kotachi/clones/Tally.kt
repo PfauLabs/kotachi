@@ -36,7 +36,7 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         // The first use tells which input stands for which; another pair of them is one more value to pass.
         val paired = LinkedHashSet<Pair<Int, Int>>()
         val crossed = inputs.filterKeys { [x, y] ->
-            val isFree = paired.none { it.first == x || it.second == y }
+            val isFree = paired.none { [otherX, otherY] -> otherX == x || otherY == y }
             if (isFree) {
                 paired += x to y
             }
@@ -47,7 +47,8 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         val differences = TreeMap<String, Difference>()
         this.differences.forEach { differences.merge(it.meaning, it, Difference::merged) }
 
-        val ordered = differences.values.sortedWith(compareBy({ (it.a ?: it.b)?.index ?: -1 }, { it.meaning }))
+        val ordered =
+            differences.values.sortedWith(compareBy({ (val a, val b) -> (a ?: b)?.index ?: -1 }, { it.meaning }))
         return Shared(size, logic, ordered, paired, locals.bound)
     }
 
@@ -124,18 +125,18 @@ private val CREATING = setOf(CodeKind.CALL, CodeKind.NEW, CodeKind.TYPE)
 private val CALLABLE = setOf(CodeKind.CALL, CodeKind.NEW, CodeKind.GET, CodeKind.READ)
 
 /** What it takes to pass the head of [x] and [y] by itself; null when it costs nothing. */
-private fun headNeed(x: Node, y: Node): Need? = when {
-    x.kind == CodeKind.TYPE -> Need.TYPE
-
-    x.kind in CALLABLE && !x.isTarget && x.name.startsWith("?.") == y.name.startsWith("?.") -> Need.FUNCTION
-
+private fun headNeed(x: Node, y: Node): Need? {
+    val isCallable = x.kind in CALLABLE && !x.isTarget && x.name.startsWith("?.") == y.name.startsWith("?.")
     // The same operator is on two types of numbers.
-    x.kind == CodeKind.OPERATOR && operator(x) != operator(y) -> Need.FUNCTION
-
+    val isOtherOperator = x.kind == CodeKind.OPERATOR && operator(x) != operator(y)
     // The names of the parameters of two functions.
-    x.kind == CodeKind.ARGUMENT && x.parent?.label != y.parent?.label -> null
-
-    else -> Need.IMPOSSIBLE
+    val isParameterName = x.kind == CodeKind.ARGUMENT && x.parent?.label != y.parent?.label
+    return when {
+        x.kind == CodeKind.TYPE -> Need.TYPE
+        isCallable || isOtherOperator -> Need.FUNCTION
+        isParameterName -> null
+        else -> Need.IMPOSSIBLE
+    }
 }
 
 /** A call that asks for its type arguments at run time. */

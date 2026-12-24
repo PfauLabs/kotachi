@@ -60,7 +60,7 @@ internal fun Node.jumpsOut(): Boolean = within.any { node ->
     val target = JUMPS[node.kind]
     val left = node.ancestors.takeWhile { it.index >= index }.count { it.kind == target }
     val depth = node.name.substringBefore(' ').toIntOrNull() ?: 0
-    node.kind == CodeKind.RETURN || (target != null && (depth < 0 || left <= depth))
+    node.kind == CodeKind.RETURN || (target != null && depth !in 0..<left)
 }
 
 /** Locals of the rest of the function that the subtree uses. */

@@ -50,7 +50,7 @@ private fun sequences(host: Tree, body: List<Node>, givesValue: Boolean): List<F
     statementLists(host).flatMap { it.windowed(body.size) }.mapNotNull { items ->
         val value = if (givesValue) resultOf(items.last()) else items.last()
         val nodes = items.dropLast(1) + listOfNotNull(value)
-        val isAlike = nodes.size == body.size && nodes.zip(body).all { (x, y) -> x.label == y.label }
+        val isAlike = nodes.size == body.size && nodes.zip(body).all { [x, y] -> x.label == y.label }
         if (isAlike) Found(nodes, Place(items.first(), items.last())) else null
     }
 
@@ -80,7 +80,7 @@ private class Match(private val host: Tree, private val helper: Tree, private va
     private val locals = TreeMap<Int, Int>()
 
     fun of(pairs: List<Pair<Node, Node>>, givesValue: Boolean): Repeat? {
-        val isAlike = pairs.all { (at, own) -> matches(at, own) } &&
+        val isAlike = pairs.all { [at, own] -> matches(at, own) } &&
             (if (givesValue) isResultOf(helper.root.type, pairs.last().first.type) else !givesValue(place))
         val isComplete = helper.params.all { it.local in given || it.kids.isNotEmpty() }
         val isCallable = isAlike && isComplete && passesInOrder() && runsInContext()
@@ -123,7 +123,7 @@ private class Match(private val host: Tree, private val helper: Tree, private va
 
             at.kind == CodeKind.LOCAL -> own.kind == CodeKind.LOCAL && locals[at.local] == own.local
 
-            else -> isSameNode(at, own) && at.kids.zip(own.kids).all { (kid, ownKid) -> matches(kid, ownKid) }
+            else -> isSameNode(at, own) && at.kids.zip(own.kids).all { [kid, ownKid] -> matches(kid, ownKid) }
         }
     }
 

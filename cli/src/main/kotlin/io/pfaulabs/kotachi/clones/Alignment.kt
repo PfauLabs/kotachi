@@ -29,17 +29,17 @@ internal class Alignment(private val twins: Twins) {
     private fun estimated(x: Node, y: Node): Int {
         val isBlock = x.kind == CodeKind.BLOCK || y.kind == CodeKind.BLOCK
         return when {
-            isBlock -> align(x.statements(), y.statements()).sumOf { estimate(it.a, it.b) }
+            isBlock -> align(x.statements(), y.statements()).sumOf { (val a, val b) -> estimate(a, b) }
 
             x.kind != y.kind -> 0
 
-            x.kind == CodeKind.WHEN -> align(x.kids, y.kids).sumOf { estimate(it.a, it.b) }
+            x.kind == CodeKind.WHEN -> align(x.kids, y.kids).sumOf { (val a, val b) -> estimate(a, b) }
 
             x.kids.size != y.kids.size -> 0
 
             else -> {
                 val own = if (twins.areAlike(x, y)) x.ownSize else 0
-                own + x.kids.zip(y.kids).sumOf { (kidX, kidY) -> estimate(kidX, kidY) }
+                own + x.kids.zip(y.kids).sumOf { [kidX, kidY] -> estimate(kidX, kidY) }
             }
         }
     }

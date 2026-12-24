@@ -1,11 +1,9 @@
 package io.pfaulabs.kotachi.semantic
 
 import com.intellij.psi.PsiElement
-import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.renderer.types.KaExpandedTypeRenderingMode
 import org.jetbrains.kotlin.analysis.api.renderer.types.impl.KaTypeRendererForSource
-import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
@@ -30,7 +28,6 @@ import java.util.TreeMap
 /** Annotations of types, the marks of Java types, and the packages of anonymous objects: they tell no code apart. */
 private val TYPE_MARKS = Regex("""@(?![\w.]*\bComposable\b)[\w.]+(\([^)]*\))? |!|[\w.]+(?=\.`<anonymous>`)""")
 
-@OptIn(KaExperimentalApi::class)
 private val EXPANDED = KaTypeRendererForSource.WITH_QUALIFIED_NAMES.with {
     expandedTypeRenderingMode = KaExpandedTypeRenderingMode.RENDER_EXPANDED_TYPE
 }

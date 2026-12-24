@@ -68,7 +68,7 @@ internal class Unifier(private val a: Tree, private val b: Tree) {
         return tally.also { tally = before }
     }
 
-    private fun unifyKids(x: Node, y: Node) = x.kids.zip(y.kids).forEach { (kidX, kidY) -> unify(kidX, kidY) }
+    private fun unifyKids(x: Node, y: Node) = x.kids.zip(y.kids).forEach { [kidX, kidY] -> unify(kidX, kidY) }
 
     private fun unifyBinds(x: Node, y: Node) {
         val localX = x.local
@@ -113,18 +113,18 @@ internal class Unifier(private val a: Tree, private val b: Tree) {
         tally.count(x)
         tally.addTypes(x, y)
         val subjects = if (x.name.isEmpty()) 0 else 1
-        x.kids.take(subjects).zip(y.kids).forEach { (subjectX, subjectY) -> unify(subjectX, subjectY) }
+        x.kids.take(subjects).zip(y.kids).forEach { [subjectX, subjectY] -> unify(subjectX, subjectY) }
         unifyLists(x.kids.drop(subjects), y.kids.drop(subjects))
     }
 
     private fun unifyLists(itemsX: List<Node>, itemsY: List<Node>) {
         var nextX = 0
         var nextY = 0
-        for (pair in alignment.align(itemsX, itemsY)) {
-            unifyRest(itemsX.subList(nextX, pair.atA), itemsY.subList(nextY, pair.atB))
-            unify(pair.a, pair.b)
-            nextX = pair.atA + 1
-            nextY = pair.atB + 1
+        for ((val atX = atA, val atY = atB, val x = a, val y = b) in alignment.align(itemsX, itemsY)) {
+            unifyRest(itemsX.subList(nextX, atX), itemsY.subList(nextY, atY))
+            unify(x, y)
+            nextX = atX + 1
+            nextY = atY + 1
         }
 
         unifyRest(itemsX.drop(nextX), itemsY.drop(nextY))
@@ -133,7 +133,7 @@ internal class Unifier(private val a: Tree, private val b: Tree) {
     /** Items between two that go together: one for one they are other values, and else steps of one copy. */
     private fun unifyRest(itemsX: List<Node>, itemsY: List<Node>) {
         if (itemsX.size == itemsY.size) {
-            itemsX.zip(itemsY).forEach { (x, y) -> unify(x, y) }
+            itemsX.zip(itemsY).forEach { [x, y] -> unify(x, y) }
         } else {
             itemsX.forEach { tally.add(locals.needOfStep(it, null), it, null) }
             itemsY.forEach { tally.add(locals.needOfStep(null, it), null, it) }

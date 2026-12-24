@@ -22,8 +22,8 @@ internal fun candidates(trees: List<Tree>): List<Pair<Tree, Tree>> {
         val users = counts.entries.toList()
         val reach = if (users.size > COMMON) 1 else COMMON
         for ([position, first] in users.withIndex()) {
-            for (second in users.subList(position + 1, minOf(position + 1 + reach, users.size))) {
-                shared.merge(first.key to second.key, minOf(first.value, second.value), Int::plus)
+            for ([second, uses] in users.subList(position + 1, minOf(position + 1 + reach, users.size))) {
+                shared.merge(first.key to second, minOf(first.value, uses), Int::plus)
             }
         }
     }

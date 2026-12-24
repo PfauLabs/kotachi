@@ -9,7 +9,7 @@ import java.util.TreeSet
 /** Functions of the standard library that run a lambda before they return: not `lazy`, sequences or threads. */
 private val EAGER = Regex(
     """${Regex.escape(EXT_PREFIX)}kotlin\.((collections|text|io)\.)?""" +
-        """(?!(lazy|groupingBy|withDefault|Sequence|Iterable|Iterator|sequence|iterator)(?![\w]))\w+(?![\w.])""",
+        """(?!(lazy|groupingBy|withDefault|Sequence|Iterable|Iterator|sequence|iterator)(?!\w))\w+(?![\w.])""",
 )
 
 /** Statements of one function that stand next to each other. */

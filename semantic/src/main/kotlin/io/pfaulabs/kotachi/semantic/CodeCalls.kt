@@ -79,7 +79,7 @@ private fun FunctionReader.namedCall(
     builder.node(if (created != null) CodeKind.NEW else CodeKind.CALL, key, at, builder.typeOf(at)) {
         receivers(call, at)
         readAll(arguments)
-        val isReified = with(session) { call.symbol.typeParameters.any { it.isReified } }
+        val isReified = call.symbol.typeParameters.any { it.isReified }
         if (isReified) {
             builder.node(CodeKind.TYPE, Code.REIFIED, at)
         }

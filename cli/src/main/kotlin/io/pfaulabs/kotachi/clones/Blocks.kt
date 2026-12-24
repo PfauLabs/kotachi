@@ -35,7 +35,7 @@ internal class Cluster(val best: Run, val others: List<Run>, val differences: Li
 
 /** The blocks that the functions of [pairs] share; [canShare] tells whether one function can serve all of a list. */
 internal fun findBlocks(pairs: List<Pair<Tree, Tree>>, canShare: (List<Tree>) -> Boolean): List<Cluster> {
-    val runs = pairs.flatMap { (a, b) -> runs(a, b) }.sortedByDescending { it.shared.size }
+    val runs = pairs.flatMap { [a, b] -> runs(a, b) }.sortedByDescending { it.shared.size }
     val clusters = ArrayList<Cluster>()
     val taken = ArrayList<Place>()
     for (run in runs) {
@@ -132,7 +132,7 @@ private fun judge(part: List<Aligned>): Run? {
     }
 
     val unifier = Unifier(a.tree, b.tree)
-    part.forEach { unifier.unify(it.a, it.b) }
+    part.forEach { (val first = a, val second = b) -> unifier.unify(first, second) }
     val shared = unifier.shared
     val outputA = outputs(a).singleOrNull()
     val outputB = outputs(b).singleOrNull()

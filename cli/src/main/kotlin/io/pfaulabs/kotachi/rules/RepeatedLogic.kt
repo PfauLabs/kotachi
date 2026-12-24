@@ -44,26 +44,28 @@ internal object RepeatedLogic : Rule {
         val code = program.sharedCode
         // One function speaks for its exact copies, which `semantic-clone` reports.
         val copies = SemanticClone.copies(program).mapTo(TreeSet()) { it.second }
-        val pairs = candidates(code.trees.filter { it !in copies }).filter { (a, b) -> code.canShare(listOf(a, b)) }
+        val pairs = candidates(code.trees.filter { it !in copies }).filter { [a, b] -> code.canShare(listOf(a, b)) }
         val repeats = repeats(program, pairs)
         val explained = repeats.filter { it.host.root.size <= it.size * 2 }.mapTo(TreeSet()) { it.host }
-        val rest = pairs.filter { (a, b) ->
+        val rest = pairs.filter { [a, b] ->
             a !in explained && b !in explained && repeats.none { setOf(it.host, it.helper) == setOf(a, b) }
         }
         val families = findFamilies(rest, code::canShare)
             .filter { isWorthAPlace(program, it.trees, it.shared) }
         val inFamilies = families.flatMapTo(TreeSet()) { family -> family.others.map { it.tree } }
-        val blocks = findBlocks(rest.filter { (a, b) -> a !in inFamilies && b !in inFamilies }, code::canShare)
+        val blocks = findBlocks(rest.filter { [a, b] -> a !in inFamilies && b !in inFamilies }, code::canShare)
             .filter { cluster -> isWorthAPlace(program, cluster.places.map { it.tree }, cluster.best.shared.size) }
-        return repeats.groupBy { it.helper }.values.map { ofRepeats(program, it) } +
-            families.map { ofFamily(program, it) } +
-            blocks.map { ofBlocks(program, it) }
+        return buildList {
+            repeats.groupBy { it.helper }.values.mapTo(this) { ofRepeats(program, it) }
+            families.mapTo(this) { ofFamily(program, it) }
+            blocks.mapTo(this) { ofBlocks(program, it) }
+        }
     }
 
     private fun repeats(program: Program, pairs: List<Pair<Tree, Tree>>): List<Repeat> {
         val hosts = TreeSet<Tree>()
-        return pairs.mapNotNull { (a, b) ->
-            listOf(a to b, b to a).firstNotNullOfOrNull { (host, helper) ->
+        return pairs.mapNotNull { [a, b] ->
+            listOf(a to b, b to a).firstNotNullOfOrNull { [host, helper] ->
                 if (helper in hosts || !canCall(program, host, helper)) {
                     null
                 } else {

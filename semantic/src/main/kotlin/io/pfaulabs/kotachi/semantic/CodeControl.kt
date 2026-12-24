@@ -70,7 +70,11 @@ private fun FunctionReader.choice(element: PsiElement): Boolean {
                 CodeKind.ENTRY,
                 "${element.conditions.size}",
                 element,
-                element.conditions.toList() + element.guard + element.expression,
+                buildList {
+                    addAll(element.conditions)
+                    add(element.guard)
+                    add(element.expression)
+                },
             )
 
         is KtWhenConditionIsPattern ->

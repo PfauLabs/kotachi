@@ -59,7 +59,7 @@ internal class Modules(private val program: Program) {
 
     private val unitsByClass: Map<String, String> by lazy {
         program.decls.values.filter { it.kind != DeclKind.FUN && it.kind != DeclKind.PROPERTY }
-            .associateTo(TreeMap()) { it.fqName to it.unit }
+            .associateTo(TreeMap()) { (val fqName, val unit) -> fqName to unit }
     }
 
     private val packagesByUnit: Map<String, Set<String>> by lazy {
@@ -116,10 +116,10 @@ internal class SharedCode(private val program: Program) {
         .sorted()
 
     private fun owner(decl: Decl): Owner? {
-        val owner = program.parentOf(decl) ?: return null
-        val base = owner.supertypes.map { it.substringBefore('<') }.firstOrNull { !isInterface(it) }
-        val canExtend = owner.kind in EXTENDING && owner.flags.none { it == "value" || it == "inline" }
-        return Owner(owner.key, base, canExtend)
+        (val key, val kind, val flags, val supertypes) = program.parentOf(decl) ?: return null
+        val base = supertypes.map { it.substringBefore('<') }.firstOrNull { !isInterface(it) }
+        val canExtend = kind in EXTENDING && flags.none { it == "value" || it == "inline" }
+        return Owner(key, base, canExtend)
     }
 
     /** As far as kotachi knows: a library type may be a class. */
@@ -151,7 +151,7 @@ internal class SharedCode(private val program: Program) {
     fun canShare(trees: List<Tree>): Boolean {
         val decls = trees.map { it.decl }
         val pairs = decls.flatMapIndexed { index, a -> decls.drop(index + 1).map { b -> a to b } }
-        return pairs.none { (a, b) -> (a.fqName == b.fqName && a.unit != b.unit) || areVersions(a, b) } &&
+        return pairs.none { [a, b] -> (a.fqName == b.fqName && a.unit != b.unit) || areVersions(a, b) } &&
             home(trees) != null
     }
 
@@ -175,7 +175,7 @@ internal class SharedCode(private val program: Program) {
     private fun commonPackage(decls: List<Decl>): String {
         val packages = decls.map { program.files[it.pos.file]?.packageName.orEmpty().split('.') }
         val common = packages.reduce { known, next ->
-            known.zip(next).takeWhile { (a, b) -> a == b }.map { it.first }
+            known.zip(next).takeWhile { [a, b] -> a == b }.map { it.first }
         }
         return common.joinToString(".")
     }
@@ -198,7 +198,7 @@ private fun Tree.outerClasses(): Set<String> =
 private fun areVersions(a: Decl, b: Decl): Boolean {
     val wordsA = words(a)
     val wordsB = words(b)
-    return wordsA.size == wordsB.size && wordsA.zip(wordsB).any { (x, y) ->
+    return wordsA.size == wordsB.size && wordsA.zip(wordsB).any { [x, y] ->
         x != y && VERSION.containsMatchIn(x) && VERSION.containsMatchIn(y)
     }
 }

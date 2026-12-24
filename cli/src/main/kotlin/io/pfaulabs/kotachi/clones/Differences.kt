@@ -120,6 +120,6 @@ private val TYPE_WORD = Regex("""[\w$.:]*[\w$]|\W""")
 internal fun differingPart(a: String, b: String): Pair<String, String> {
     val wordsA = TYPE_WORD.findAll(a).map { it.value }.toList()
     val wordsB = TYPE_WORD.findAll(b).map { it.value }.toList()
-    val differing = wordsA.zip(wordsB).filter { (x, y) -> x != y }.distinct()
+    val differing = wordsA.zip(wordsB).filter { [x, y] -> x != y }.distinct()
     return differing.singleOrNull()?.takeIf { wordsA.size == wordsB.size } ?: (a to b)
 }

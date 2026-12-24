@@ -10,7 +10,7 @@ private val STANDARD_PACKAGES = setOf("kotlin", "java", "javax")
 
 /** The packages of libraries other than the standard ones whose declarations the function uses. */
 internal fun Tree.libraryPackages(): Set<String> =
-    nodes.filter { it.kind != CodeKind.LITERAL && EXT_PREFIX in it.name }.map { it.name }.distinct()
+    nodes.asSequence().filter { it.kind != CodeKind.LITERAL && EXT_PREFIX in it.name }.map { it.name }.distinct()
         .map { packageOf(pathOf(it)) }
         .filter { it.isNotEmpty() && it.first() !in STANDARD_PACKAGES }
         .mapTo(TreeSet()) { it.take(PACKAGE_WORDS).joinToString(".") }
