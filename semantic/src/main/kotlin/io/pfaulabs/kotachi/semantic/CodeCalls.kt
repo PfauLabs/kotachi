@@ -49,7 +49,7 @@ internal fun FunctionReader.call(element: KtCallExpression, whole: KtQualifiedEx
     val at = whole ?: element
     val arguments = element.typeArguments.map { it.typeReference } + element.valueArguments
     val isNamed = symbol is KaFunctionSymbol || symbol is KaClassLikeSymbol
-    if (call != null && isNamed && localOf(symbol) == null) {
+    if (call != null && isNamed && localOf(symbol, whole) == null) {
         namedCall(call, at, safe(whole), arguments)
         return
     }
@@ -62,6 +62,7 @@ internal fun FunctionReader.call(element: KtCallExpression, whole: KtQualifiedEx
         (callee as? KtSimpleNameExpression)?.let { name(it, whole.takeIf { receiver == null }) }
             ?: readAll(listOf(callee))
         receiver?.let { receiver(it, at) }
+        call?.let { implicitOwner(it, at) }
         readAll(arguments)
     }
 }
@@ -79,9 +80,8 @@ private fun FunctionReader.namedCall(
     builder.node(if (created != null) CodeKind.NEW else CodeKind.CALL, key, at, builder.typeOf(at)) {
         receivers(call, at)
         readAll(arguments)
-        val isReified = call.symbol.typeParameters.any { it.isReified }
-        if (isReified) {
-            builder.node(CodeKind.TYPE, Code.REIFIED, at)
+        call.symbol.typeParameters.filter { it.isReified }.forEach { parameter ->
+            builder.node(CodeKind.TYPE, Code.REIFIED, at, call.typeArgumentsMapping[parameter])
         }
     }
 }
@@ -124,8 +124,18 @@ internal fun FunctionReader.thisExpression(element: KtThisExpression): Boolean {
     return true
 }
 
-/** Null for a member of a class that is written in the function: each instance has one. An `object :` is only one. */
-internal fun FunctionReader.localOf(symbol: KaSymbol): Int? {
-    val isMember = symbol is KaCallableSymbol && with(session) { symbol.containingDeclaration } is KaNamedClassSymbol
+/** An operator that a class declares for another type is also called on the class, which the source does not name. */
+internal fun FunctionReader.implicitOwner(call: KaFunctionCall<*>, at: PsiElement) {
+    (call.dispatchReceiver as? KaImplicitReceiverValue)?.let { receiver(it, at) }
+}
+
+/**
+ * Null for a member of a class that is written in the function, as each instance has one. An `object :` is only one as
+ * long as its own code uses the member; [whole] may name another.
+ */
+internal fun FunctionReader.localOf(symbol: KaSymbol, whole: KtQualifiedExpression? = null): Int? {
+    val owner = if (symbol is KaCallableSymbol) with(session) { symbol.containingDeclaration } else null
+    val isOnOther = whole != null && whole.receiverExpression !is KtThisExpression
+    val isMember = owner is KaNamedClassSymbol || (owner is KaClassSymbol && isOnOther)
     return if (isMember) null else names.ownerOf(symbol)?.let { builder.localOf(it) }
 }

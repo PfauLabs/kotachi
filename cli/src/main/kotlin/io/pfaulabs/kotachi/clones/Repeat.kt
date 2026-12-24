@@ -18,7 +18,10 @@ internal class Repeat(
 internal fun findRepeat(host: Tree, helper: Tree): Repeat? {
     val last = helper.statements.lastOrNull()
     // Its calls of itself are other calls in the host, and the host's types may not be what the bounds ask for.
-    val isBound = bounds(helper).any { it.length > "<>".length } && bounds(helper) != bounds(host)
+    // The compiler has to accept the host's types for those of the helper.
+    val isReified = "reified" in helper.typeParameters && host.typeParameters.isNotEmpty()
+    val isFree = !isReified && helper.typeParameters.replace(FREE, "").isEmpty()
+    val isBound = !isFree && helper.typeParameters != host.typeParameters
     val isTied = helper.callsSuper || isBound || helper.nodes.any { it.isRecursion }
     if (last == null || isTied) {
         return null
@@ -63,10 +66,10 @@ private fun resultOf(statement: Node): Node? =
     }
 
 private fun endsAlike(place: Place, helper: Tree): Boolean = place.last == place.tree.statements.last() &&
-    isResultOf(helper.root.type, place.tree.root.type)
+    isResultOf(helper.root.type, place.tree.root.type, TreeMap())
 
-/** What each type parameter has to be, from the label of a function. */
-private fun bounds(tree: Tree): List<String> = tree.root.name.split(' ').filter { it.startsWith('<') }
+/** Type parameters that can be any type. */
+private val FREE = Regex("<(reified )?> ?")
 
 /** The nodes whose first child does not run once and before the rest. */
 private val LATE = setOf(CodeKind.LAMBDA, CodeKind.LOOP, CodeKind.OTHER)
@@ -76,15 +79,18 @@ private class Match(private val host: Tree, private val helper: Tree, private va
     /** What the host has for each parameter of the helper; -1 is the instance it is called on. */
     private val given = TreeMap<Int, Node>()
 
+    /** What each type parameter of the helper is. */
+    private val types = TreeMap<String, String>()
+
     /** Locals of the helper by those of the host. */
     private val locals = TreeMap<Int, Int>()
 
     fun of(pairs: List<Pair<Node, Node>>, givesValue: Boolean): Repeat? {
         val isAlike = pairs.all { [at, own] -> matches(at, own) } &&
-            (if (givesValue) isResultOf(helper.root.type, pairs.last().first.type) else !givesValue(place))
+            (if (givesValue) isResultOf(helper.root.type, pairs.last().first.type, types) else !givesValue(place))
         val isComplete = helper.params.all { it.local in given || it.kids.isNotEmpty() }
         val isCallable = isAlike && isComplete && passesInOrder() && runsInContext()
-        val arguments = if (isCallable && !isUsedAfter() && !narrows(place)) arguments() else null
+        val arguments = if (isCallable && !isUsedAfter(givesValue) && !narrows(place)) arguments() else null
         if (arguments == null) {
             return null
         }
@@ -113,19 +119,22 @@ private class Match(private val host: Tree, private val helper: Tree, private va
     private fun matches(at: Node, own: Node): Boolean {
         val binder = helper.binder(own.local)
         return when {
-            own.kind == CodeKind.LOCAL && binder in helper.params ->
-                isPassedAs(at.type, binder?.type) && isGiven(at, own.local ?: INSTANCE)
+            own.kind == CodeKind.LOCAL && binder in helper.params -> isGivenAs(at, own, binder)
 
             // The instance of a class around the helper's own is no receiver of a call.
             own.kind == CodeKind.THIS && own.name != helper.owner?.key -> at.label == own.label
 
-            own.kind == CodeKind.THIS -> (at.label == own.label || at.type == own.type) && isGiven(at, INSTANCE)
+            own.kind == CodeKind.THIS -> (at.label == own.label || (at.type != null && at.type == own.type)) &&
+                isGiven(at, INSTANCE)
 
             at.kind == CodeKind.LOCAL -> own.kind == CodeKind.LOCAL && locals[at.local] == own.local
 
             else -> isSameNode(at, own) && at.kids.zip(own.kids).all { [kid, ownKid] -> matches(kid, ownKid) }
         }
     }
+
+    private fun isGivenAs(at: Node, own: Node, binder: Node?): Boolean =
+        isPassedAs(at.type, binder?.type, types) && canInline(at, binder) && isGiven(at, own.local ?: INSTANCE)
 
     private fun isSameNode(at: Node, own: Node): Boolean {
         val local = at.local
@@ -154,18 +163,22 @@ private class Match(private val host: Tree, private val helper: Tree, private va
         }
     }
 
-    /** A `suspend` helper is called where that is allowed: not in a lambda that runs later. */
+    /** A `suspend` or composable helper is called where that is allowed: not in a lambda that runs later. */
     private fun runsInContext(): Boolean = host.context.containsAll(helper.context) &&
-        (
-            SUSPEND !in helper.context ||
-                place.first.ancestors.filter { it.kind == CodeKind.LAMBDA }.all {
-                    runsNow(it) || SUSPEND in it.type.orEmpty()
-                }
-            )
+        place.first.ancestors.filter { it.kind == CodeKind.LAMBDA }.all { lambda ->
+            runsNow(lambda) || helper.context.all { it in lambda.name || it in lambda.type.orEmpty() }
+        }
+
+    /** The host can only call a lambda that it inlines, or pass it where it is inlined the same way. */
+    private fun canInline(at: Node, binder: Node?): Boolean {
+        val passed = host.params.find { it.local == at.local }?.takeIf { at.kind == CodeKind.LOCAL }
+        val isInlined = passed?.type?.contains("->") == true && host.isInline && passed.name != "noinline"
+        return !isInlined || (helper.isInline && binder?.name == passed.name)
+    }
 
     /** The host needs a local of the repeated code later. */
-    private fun isUsedAfter(): Boolean {
-        val end = if (place.last.kind == CodeKind.LET) place.last.index else place.end
+    private fun isUsedAfter(givesValue: Boolean): Boolean {
+        val end = if (givesValue && place.last.kind == CodeKind.LET) place.last.index else place.end
         return place.after.any { node ->
             node.kind == CodeKind.LOCAL && host.isBoundIn(node.local, place.first.index..<end)
         }

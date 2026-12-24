@@ -1,6 +1,7 @@
 package io.pfaulabs.kotachi.semantic
 
 import com.intellij.psi.PsiElement
+import org.jetbrains.kotlin.analysis.api.resolution.successfulFunctionCallOrNull
 import org.jetbrains.kotlin.idea.references.mainReference
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtAnnotatedExpression
@@ -164,7 +165,21 @@ private fun FunctionReader.operator(
     element: KtExpression,
     operands: List<KtExpression?>,
     reference: KtElement,
-) = node(CodeKind.OPERATOR, listOfNotNull(text, names.targetOf(reference)).joinToString(" "), element, operands)
+    kind: CodeKind = CodeKind.OPERATOR,
+) {
+    val target = names.targetOf(reference)
+    val label = listOfNotNull(text.ifEmpty { null }, target).joinToString(" ")
+    val type = if (kind == CodeKind.ASSIGN) null else builder.typeOf(element)
+    builder.node(kind, label, element, type) {
+        readAll(operands)
+        // Only an extension can have a receiver besides its operands.
+        if (target != null && '[' in target) {
+            with(session) { element.resolveToCall()?.successfulFunctionCallOrNull() }?.let {
+                implicitOwner(it, element)
+            }
+        }
+    }
+}
 
 private fun FunctionReader.binary(element: KtBinaryExpression) {
     val sign = element.operationReference
@@ -173,13 +188,10 @@ private fun FunctionReader.binary(element: KtBinaryExpression) {
         in LAZY_OPERATORS -> node(CodeKind.LAZY, sign.text, element, operands)
 
         in KtTokens.ALL_ASSIGNMENTS -> {
-            val called = if (element.operationToken == KtTokens.EQ) null else names.targetOf(sign)
-            builder.node(CodeKind.ASSIGN, listOfNotNull(sign.text, called).joinToString(" "), element) {
-                readAll(operands)
-            }
+            operator(sign.text, element, operands, sign, CodeKind.ASSIGN)
         }
 
-        KtTokens.IDENTIFIER -> node(CodeKind.CALL, names.targetOf(sign) ?: Code.UNNAMED, element, operands)
+        KtTokens.IDENTIFIER -> operator("", element, operands, sign, CodeKind.CALL)
 
         else -> operator(sign.text, element, operands, sign)
     }
@@ -194,7 +206,7 @@ private fun FunctionReader.unary(element: KtUnaryExpression) {
         isPrefix && operand is KtConstantExpression -> node(CodeKind.LITERAL, element.text, element)
 
         element.operationToken == KtTokens.PLUSPLUS || element.operationToken == KtTokens.MINUSMINUS ->
-            node(CodeKind.ASSIGN, listOfNotNull(text, names.targetOf(sign)).joinToString(" "), element, listOf(operand))
+            operator(text, element, listOf(operand), sign, CodeKind.ASSIGN)
 
         else -> operator(text, element, listOf(operand), sign)
     }

@@ -1,16 +1,9 @@
 package io.pfaulabs.kotachi.clones
 
 import io.pfaulabs.kotachi.semantic.CodeKind
-import io.pfaulabs.kotachi.semantic.EXT_PREFIX
 import io.pfaulabs.kotachi.semantic.Pos
 import java.util.TreeMap
 import java.util.TreeSet
-
-/** Functions of the standard library that run a lambda before they return: not `lazy`, sequences or threads. */
-private val EAGER = Regex(
-    """${Regex.escape(EXT_PREFIX)}kotlin\.((collections|text|io)\.)?""" +
-        """(?!(lazy|groupingBy|withDefault|Sequence|Iterable|Iterator|sequence|iterator)(?!\w))\w+(?![\w.])""",
-)
 
 /** Statements of one function that stand next to each other. */
 internal data class Place(val first: Node, val last: Node) {
@@ -57,9 +50,8 @@ private fun sharesWithLater(place: Place): Boolean {
     }
 }
 
-/** The lambda is for a function of the standard library that runs it in place. */
-internal fun runsNow(lambda: Node): Boolean =
-    lambda.parent?.let { it.kind == CodeKind.CALL && EAGER.matchesAt(it.name.removePrefix("?."), 0) } == true
+/** The lambda is for an inline function, which runs it before it returns. */
+internal fun runsNow(lambda: Node): Boolean = lambda.name.startsWith("inline")
 
 /** The code after the statements relies on what they checked: `requireNotNull(x)`, then `x.size`. */
 internal fun narrows(place: Place): Boolean {
@@ -76,7 +68,7 @@ private fun Tree.isDeclaredAs(node: Node): Boolean =
     node.kind == CodeKind.LOCAL && node.type == binder(node.local)?.type
 
 /** Names a value that the compiler may know more about after a check: a local or a `val`. */
-private fun valueKey(node: Node): String? = if (node.kind == CodeKind.GET) {
+private fun valueKey(node: Node): String? = if (node.kind == CodeKind.GET || node.kind == CodeKind.READ) {
     node.source
 } else {
     node.local?.takeIf { node.kind == CodeKind.LOCAL }?.toString()
@@ -90,7 +82,9 @@ private fun Node.isTaken(): Boolean {
     val isStatement = around == null || around.kind == CodeKind.FUNCTION || around.kind == CodeKind.LOOP ||
         (around.kind == CodeKind.BLOCK && around.kids.last() != this)
     // `lock.withLock { count++ }` gives what the lambda gives.
-    val call = around?.takeIf { it.kind == CodeKind.LAMBDA }?.parent?.takeIf { it.type == kids.lastOrNull()?.type }
+    val call = around?.takeIf {
+        it.kind == CodeKind.LAMBDA && runsNow(it)
+    }?.parent?.takeIf { it.type == kids.lastOrNull()?.type }
     return when {
         isStatement -> false
         around.kind == CodeKind.BLOCK -> around.isTaken()

@@ -53,5 +53,6 @@ internal class Locals {
 
     /** Whether a lambda can hold the code. */
     private fun canBePassed(node: Node, inner: Set<Int>): Boolean = node.kind !in STATEMENT_PARTS &&
+        (node.kind != CodeKind.OTHER || node.type != null) &&
         !node.isTarget && !node.jumpsOut() && !node.within.isTied() && node.changedLocals().none { it in inner }
 }

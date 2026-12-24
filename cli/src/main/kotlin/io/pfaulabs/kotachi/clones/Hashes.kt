@@ -16,7 +16,8 @@ internal fun hashOf(text: String): Long = text.fold(HASH_SEED) { hash, char -> m
  */
 internal fun Node.identity(rename: (String) -> String = { it }): Long = within.fold(HASH_SEED) { hash, node ->
     // A member that calls itself does so on its own class, whichever that is.
-    val isSelf = node.kind == CodeKind.THIS && node.parent?.isRecursion == true
+    val call = node.parent?.takeIf { it.isRecursion && it.kids.first() === node }
+    val isSelf = call != null && node.kind == CodeKind.THIS && node.name == node.tree.owner?.key
     val name = if (node.kind ==
         CodeKind.CALL
     ) {

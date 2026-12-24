@@ -14,7 +14,7 @@ internal class Unifier(private val a: Tree, private val b: Tree) {
 
     /** Compares two functions as a whole. Which parameter stands for which shows in the bodies. */
     fun unifyFunctions(): Shared {
-        tally.addTypes(a.root, b.root)
+        tally.addTypes(a.root, b.root, areResults = true)
         unifyLists(a.statements, b.statements)
         return shared
     }

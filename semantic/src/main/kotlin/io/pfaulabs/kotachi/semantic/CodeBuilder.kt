@@ -1,14 +1,19 @@
 package io.pfaulabs.kotachi.semantic
 
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.renderer.types.KaExpandedTypeRenderingMode
 import org.jetbrains.kotlin.analysis.api.renderer.types.impl.KaTypeRendererForSource
+import org.jetbrains.kotlin.analysis.api.resolution.successfulFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaClassLikeSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaJavaFieldSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaKotlinPropertySymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaNamedFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolModality
 import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
@@ -17,13 +22,24 @@ import org.jetbrains.kotlin.analysis.api.types.KaClassType
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.idea.references.KtReference
 import org.jetbrains.kotlin.idea.references.mainReference
+import org.jetbrains.kotlin.psi.KtAnnotatedExpression
+import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtCallableReferenceExpression
+import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtExpression
+import org.jetbrains.kotlin.psi.KtLabeledExpression
+import org.jetbrains.kotlin.psi.KtLambdaExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtParenthesizedExpression
+import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtSimpleNameExpression
+import org.jetbrains.kotlin.psi.KtValueArgument
+import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 import org.jetbrains.kotlin.types.Variance
 import java.util.IdentityHashMap
 import java.util.TreeMap
+import java.util.TreeSet
 
 /** Annotations of types, the marks of Java types, and the packages of anonymous objects: they tell no code apart. */
 private val TYPE_MARKS = Regex("""@(?![\w.]*\bComposable\b)[\w.]+(\([^)]*\))? |!|[\w.]+(?=\.`<anonymous>`)""")
@@ -122,10 +138,15 @@ internal class CodeNames(
 ) {
     /** The key, or `self` for a recursive call: copies call themselves. */
     fun keyOf(symbol: KaSymbol): String? {
-        val target = symbolResolver.targetOf(session, symbol)?.key
+        val [target, isGenerated] = symbolResolver.targetOf(session, symbol) ?: return null
         return when {
             target == self -> "self"
-            target?.startsWith(EXT_PREFIX) == true -> target + signatureOf(symbol)
+
+            // `copy` and `toString` of a data class have its key.
+            isGenerated && symbol is KaNamedFunctionSymbol -> "$target.${symbol.name.asString()}"
+
+            target.startsWith(EXT_PREFIX) -> target + signatureOf(symbol)
+
             else -> target
         }
     }
@@ -151,15 +172,15 @@ internal class CodeNames(
         }
     }
 
-    /** The key of what an operator, a `for` or a destructured name calls. */
+    /** The keys of what an operator, a `for` or a destructured name calls: `a[i] += 1` gets, adds and sets. */
     fun targetOf(element: PsiElement): String? = with(session) {
-        element.references.filterIsInstance<KtReference>().firstNotNullOfOrNull { reference ->
+        element.references.filterIsInstance<KtReference>().flatMapTo(TreeSet()) { reference ->
             try {
-                reference.resolveToSymbols().firstNotNullOfOrNull { keyOf(it) }
+                reference.resolveToSymbols().filterIsInstance<KaNamedFunctionSymbol>().mapNotNull { keyOf(it) }
             } catch (_: IllegalStateException) {
-                null
+                emptyList()
             }
-        }
+        }.joinToString(" ").ifEmpty { null }
     }
 
     /** The class itself, also when a type alias names it. */
@@ -170,6 +191,20 @@ internal class CodeNames(
     fun ownerOf(symbol: KaSymbol): PsiElement? {
         val isImplicit = symbol is KaValueParameterSymbol && symbol.isImplicitLambdaParameter
         return if (isImplicit) with(session) { symbol.containingDeclaration }?.psi else symbol.psi
+    }
+
+    /** Whether the code names a class or an object, and no value. */
+    fun isClass(element: KtExpression): Boolean {
+        val name = (element as? KtQualifiedExpression)?.selectorExpression ?: element
+        return symbolOf(name) is KaClassLikeSymbol
+    }
+
+    /** The class of the function that is read, for a `::name` of one of its members without a receiver. */
+    fun ownerOfReference(name: KtSimpleNameExpression, symbol: KaSymbol?): String? = with(session) {
+        val reference = name.parent as? KtCallableReferenceExpression
+        val isMember = (symbol as? KaNamedFunctionSymbol)?.containingDeclaration is KaClassSymbol
+        val owner = name.getStrictParentOfType<KtClassOrObject>()?.symbol
+        if (reference != null && reference.receiverExpression == null && isMember) owner?.let { keyOf(it) } else null
     }
 
     fun kindOf(symbol: KaVariableSymbol): CodeKind = when {
@@ -186,4 +221,21 @@ internal class CodeNames(
             symbol is KaJavaFieldSymbol && symbol.callableId?.className?.pathSegments()?.first()?.asString() == "R"
         return (symbol.isVal && (hasField || symbol is KaJavaFieldSymbol)) || isResource
     }
+}
+
+/** `inline` when the function that takes the lambda runs it in place, `composable` when it composes it. */
+internal fun KaSession.useOf(lambda: KtLambdaExpression): String {
+    val argument = generateSequence(lambda.parent) { it.parent }
+        .firstOrNull {
+            it !is KtParenthesizedExpression && it !is KtLabeledExpression && it !is KtAnnotatedExpression
+        }
+    val element = (argument as? KtValueArgument)?.getStrictParentOfType<KtCallExpression>()
+    val call = element?.resolveToCall()?.successfulFunctionCallOrNull()
+    val parameter = call?.valueArgumentMapping?.entries
+        ?.firstOrNull { [given, _] -> PsiTreeUtil.isAncestor(given, lambda, false) }?.value?.symbol
+    val isInline = (call?.symbol as? KaNamedFunctionSymbol)?.isInline == true &&
+        parameter?.isNoinline == false && !parameter.isCrossinline
+    val isComposable = parameter?.returnType?.annotations
+        ?.any { it.classId?.shortClassName?.asString() == "Composable" } == true
+    return listOfNotNull("inline".takeIf { isInline }, "composable".takeIf { isComposable }).joinToString(" ")
 }

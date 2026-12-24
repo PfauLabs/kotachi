@@ -32,9 +32,13 @@ internal object SemanticClone : Rule {
         { !program.isOutsideApi(it) },
         { program.needsInstance(it) },
         { it.modality != "final" },
-        { listOf("public", "internal").indexOf(it.visibility).let { rank -> if (rank < 0) 2 else rank } },
+        ::rank,
         { it.pos },
     )
+
+    /** How far a function can be seen; the least is the most. */
+    private fun rank(decl: Decl): Int =
+        listOf("public", "internal").indexOf(decl.visibility).let { if (it < 0) 2 else it }
 
     override fun check(program: Program): List<Finding> =
         copies(program).map { [original, copy] -> finding(program, original, copy) }
@@ -87,9 +91,9 @@ internal object SemanticClone : Rule {
         val [name, originalName] = program.namesOf(listOf(copy, original))
         val share = if (!program.canName(copy, original) || original.modality != "final") {
             "write it once, ${program.sharedCode.home(listOf(originalTree, copyTree)).orEmpty()}, and call it from both"
-        } else if (program.needsInstance(original) && original.parent != copy.parent) {
+        } else if (program.needsInstance(original) && original.parent !in copyTree.instances) {
             "move $originalName out of its class and call it from both"
-        } else if (copy.modality != "final" || "operator" in copy.flags) {
+        } else if (copy.modality != "final" || "operator" in copy.flags || rank(original) > rank(copy)) {
             "call $originalName from $name"
         } else {
             "call $originalName instead and delete $name"

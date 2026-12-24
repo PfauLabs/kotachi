@@ -23,7 +23,7 @@ import org.jetbrains.kotlin.psi.KtSimpleNameExpression
 
 internal fun FunctionReader.lambda(element: KtLambdaExpression) {
     val literal = element.functionLiteral
-    builder.node(CodeKind.LAMBDA, "", literal, builder.typeOf(element)) {
+    builder.node(CodeKind.LAMBDA, with(session) { useOf(element) }, literal, builder.typeOf(element)) {
         val symbol = with(session) { literal.symbol }
         symbol.receiverParameter?.let { bindReceiver(literal, literal.lBrace, it.returnType) }
         literal.valueParameters.forEach { bind(it) }
@@ -43,6 +43,7 @@ internal fun FunctionReader.lambda(element: KtLambdaExpression) {
 internal fun FunctionReader.declaration(element: PsiElement): Boolean {
     when (element) {
         is KtProperty -> builder.node(CodeKind.LET, propertyLabel(element), element) {
+            element.receiverTypeReference?.let { bindReceiver(element, it, with(session) { it.type }) }
             readAll(listOf(element.delegateExpression ?: element.initializer))
             bind(element)
             element.accessors.forEach { accessor ->
@@ -67,11 +68,15 @@ internal fun FunctionReader.declaration(element: PsiElement): Boolean {
 }
 
 /** Delegates that give one value whatever the name of the property is; a `Map` looks the name up. */
-private val NAMELESS_DELEGATES = setOf("${EXT_PREFIX}kotlin.getValue", "${EXT_PREFIX}androidx.compose.runtime.getValue")
+private val NAMELESS_DELEGATES = setOf(
+    "${EXT_PREFIX}kotlin.getValue",
+    "${EXT_PREFIX}androidx.compose.runtime.getValue",
+    "${EXT_PREFIX}androidx.compose.runtime.setValue",
+)
 
 private fun FunctionReader.propertyLabel(property: KtProperty): String {
     val delegate = property.delegate?.let { names.targetOf(it) ?: Code.UNNAMED }
-    val usesName = delegate != null && delegate.substringBefore('<').substringBefore('[') !in NAMELESS_DELEGATES
+    val usesName = NAMELESS_DELEGATES.fold(delegate.orEmpty()) { keys, known -> keys.replace(known, "") }.contains('|')
     return listOfNotNull(
         "lateinit".takeIf { property.hasModifier(KtTokens.LATEINIT_KEYWORD) },
         if (property.isVar) "var" else "val",
@@ -82,12 +87,10 @@ private fun FunctionReader.propertyLabel(property: KtProperty): String {
 }
 
 /** Other code uses a member of an object or a class by its name, which may override another. */
-private fun memberName(member: KtNamedDeclaration): String = if (member.parent is KtClassBody &&
-    !member.hasModifier(KtTokens.PRIVATE_KEYWORD)
-) {
-    "${member.modifierList?.text.orEmpty()} ${member.name.orEmpty()}".trim()
-} else {
-    ""
+private fun memberName(member: KtNamedDeclaration): String {
+    val isMember = member.parent is KtClassBody || (member as? KtParameter)?.hasValOrVar() == true
+    val isSeen = isMember && !member.hasModifier(KtTokens.PRIVATE_KEYWORD)
+    return if (isSeen) "${member.modifierList?.text.orEmpty()} ${member.name.orEmpty()}".trim() else ""
 }
 
 private fun FunctionReader.localFunction(element: KtNamedFunction) {
@@ -110,7 +113,8 @@ internal fun FunctionReader.bind(declaration: KtDeclaration, label: String = "")
     val parameter = declaration as? KtParameter
     // Which exceptions a `catch` takes is no matter of a type parameter.
     val caught = type?.takeIf { parameter?.isCatchParameter == true }?.let { "catch " + builder.shown(it) }
-    builder.local(CodeKind.BIND, caught ?: label, declaration, local) {
+    val member = parameter?.let { memberName(it) }.orEmpty()
+    builder.local(CodeKind.BIND, caught ?: label.ifEmpty { member }, declaration, local) {
         parameter?.defaultValue?.let { read(it) }
         parameter?.destructuringDeclaration?.entries?.forEach { bind(it, names.targetOf(it) ?: "_") }
     }
@@ -123,7 +127,7 @@ internal fun FunctionReader.bindReceiver(owner: PsiElement, at: PsiElement, type
 internal fun FunctionReader.name(element: KtSimpleNameExpression, whole: KtQualifiedExpression?) {
     val at = whole ?: element
     val symbol = names.symbolOf(element)
-    val local = symbol?.let { localOf(it) }
+    val local = symbol?.let { localOf(it, whole) }
     val key = symbol?.let { names.keyOf(it) } ?: (Code.UNNAMED + element.text)
     when {
         local != null -> builder.local(CodeKind.LOCAL, "", at, CodeLocal(local, builder.typeOf(at)))
@@ -139,15 +143,26 @@ internal fun FunctionReader.name(element: KtSimpleNameExpression, whole: KtQuali
 
         symbol is KaClassLikeSymbol -> className(symbol, key, at)
 
-        else -> node(CodeKind.OTHER, "reference $key", at)
+        else -> builder.node(CodeKind.OTHER, "reference $key", at) {
+            // `::scale` of the class of the function is bound to its instance.
+            names.ownerOfReference(element, symbol)?.let { builder.node(CodeKind.THIS, it, at) }
+        }
     }
 }
 
 private fun FunctionReader.variable(symbol: KaVariableSymbol, label: String, element: KtExpression, at: KtExpression) {
-    val access = with(session) { element.resolveToCall()?.successfulVariableAccessCall() }
+    val [access, isNarrowed] = with(session) {
+        element.resolveToCall()?.successfulVariableAccessCall() to (at.smartCastInfo != null)
+    }
     val kind = names.kindOf(symbol)
-    builder.node(kind, label, at, builder.typeOf(at)) {
-        access?.takeIf { kind != CodeKind.CONSTANT }?.let { receivers(it, at) }
+    // After a check the property has another type than before it.
+    builder.node(if (isNarrowed && kind == CodeKind.GET) CodeKind.READ else kind, label, at, builder.typeOf(at)) {
+        if (kind == CodeKind.CONSTANT) {
+            // `Flag.CODE` is `CODE`, and `flag?.CODE` is not.
+            readAll(listOf((at as? KtQualifiedExpression)?.receiverExpression?.takeIf { !names.isClass(it) }))
+        } else {
+            access?.let { receivers(it, at) }
+        }
     }
 }
 

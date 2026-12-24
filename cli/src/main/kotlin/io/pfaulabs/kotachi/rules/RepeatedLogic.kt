@@ -18,6 +18,7 @@ import io.pfaulabs.kotachi.clones.setState
 import io.pfaulabs.kotachi.clones.short
 import io.pfaulabs.kotachi.semantic.CodeKind
 import io.pfaulabs.kotachi.semantic.Decl
+import io.pfaulabs.kotachi.semantic.DeclKind
 import io.pfaulabs.kotachi.semantic.Pos
 import java.util.TreeSet
 
@@ -123,8 +124,10 @@ private fun ofRepeats(program: Program, repeats: List<Repeat>): Finding {
     val call = first.arguments.filterKeys { it != "this" }.map { "${it.key} = ${short(it.value)}" }
     val receiver = first.arguments["this"]?.takeIf { it != "this" }?.let { "${short(it)}." }.orEmpty()
     val owner = program.parentOf(first.helper.decl)?.takeIf { !program.needsInstance(first.helper.decl) }
-    val isInside = program.ancestors(first.host.decl).any { it.key == owner?.key || it.key == owner?.parent }
-    val name = if (owner == null || isInside) first.helper.decl.name else program.displayName(first.helper.decl)
+    val scope = if (owner?.kind == DeclKind.COMPANION) owner.parent else owner?.key
+    val isInside = program.ancestors(first.host.decl).any { it.key == owner?.key || it.key == scope }
+    val isPlain = owner == null || isInside || receiver.isNotEmpty()
+    val name = if (isPlain) first.helper.decl.name else program.displayName(first.helper.decl)
     val visibility = " (make it visible there first)".takeIf {
         !program.canName(first.host.decl, first.helper.decl)
     }.orEmpty()

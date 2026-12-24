@@ -61,9 +61,9 @@ private fun canExtendOne(a: Owner, b: Owner): Boolean = a.canExtend && b.canExte
 /** One function that takes [differences] can hold what [trees] share. */
 internal fun canHold(trees: List<Tree>, differences: List<Difference>): Boolean {
     val needsClass = differences.any { it.need == Need.MEMBER || it.need == Need.CLASS }
-    // What a `suspend` function shares with another suspends nowhere; a lambda that it passes may.
-    val takesCode = differences.any { it.need == Need.FUNCTION || it.need == Need.STEP }
-    return (!needsClass || canExtendOne(trees)) && (!takesCode || trees.map { it.context }.distinct().size == 1)
+    // What a `suspend` function shares with another suspends nowhere; a lambda or a member may.
+    val takesValues = differences.all { it.need == Need.VALUE || it.need == Need.TYPE }
+    return (!needsClass || canExtendOne(trees)) && (takesValues || trees.map { it.context }.distinct().size == 1)
 }
 
 /** The classes of [trees] can all extend one. */

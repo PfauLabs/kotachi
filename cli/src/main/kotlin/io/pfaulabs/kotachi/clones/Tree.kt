@@ -29,8 +29,7 @@ private val WEIGHTLESS = setOf(
     CodeKind.LAMBDA,
 )
 
-internal const val SUSPEND = "suspend"
-private val CONTEXTS = setOf(SUSPEND, "composable")
+private val CONTEXTS = setOf("suspend", "composable")
 
 /** What copies tend to change. */
 private val VARYING = setOf(CodeKind.LITERAL, CodeKind.CONSTANT, CodeKind.TYPE)
@@ -114,8 +113,17 @@ internal class Tree(val decl: Decl, private val code: Code, val owner: Owner? = 
     val statements: List<Node> = root.kids.drop(params.size)
     val callsSuper: Boolean = nodes.any { it.kind == CodeKind.SUPER }
 
+    /** The classes whose instance the function uses or has. */
+    val instances: Set<String> =
+        nodes.filter { it.kind == CodeKind.THIS }.mapTo(sortedSetOf()) { it.name } + setOfNotNull(owner?.key)
+
     /** What a caller has to be too: `suspend`, `composable`. */
     val context: Set<String> = root.name.split(' ').filterTo(sortedSetOf()) { it in CONTEXTS }
+
+    val isInline: Boolean = "inline" in root.name.substringBefore('<')
+
+    /** What each type parameter has to be: `<> <reified demo.Marker>`. */
+    val typeParameters: String = root.name.dropWhile { it != '<' }
 
     /** Where each local gets its name. */
     private val binders: Map<Int, Node> =

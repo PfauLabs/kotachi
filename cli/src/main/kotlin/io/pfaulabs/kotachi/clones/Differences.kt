@@ -38,13 +38,13 @@ internal data class Difference(
     val isReified: Boolean = false,
     /** The nodes of the first copy that the parameter stands for. */
     val sites: Set<Int> = setOfNotNull(a?.index),
+    val isNullable: Boolean = listOfNotNull(a?.type, b?.type).any { it.endsWith("?") },
 ) {
     /** The type of the value or the result, nullable when it is in one of the copies. */
     val type: String
         get() {
-            val types = listOfNotNull(a?.type, b?.type)
-            val known = types.firstOrNull { it != NULL_TYPE } ?: "value"
-            return shortType(if (types.any { it.endsWith("?") }) nullable(known) else known)
+            val known = listOfNotNull(a?.type, b?.type).firstOrNull { it != NULL_TYPE } ?: "value"
+            return shortType(if (isNullable) nullable(known) else known)
         }
 }
 
@@ -93,8 +93,9 @@ private fun List<Difference>.withPlaces(next: Difference): List<Difference> {
         if (both.isEmpty()) {
             listOf(known)
         } else {
-            val stronger = if (known.need < next.need) next else known
-            listOf(stronger.copy(sites = both), known.copy(sites = known.sites - both)).filter { it.sites.isNotEmpty() }
+            listOf(known.merged(next).copy(sites = both), known.copy(sites = known.sites - both)).filter {
+                it.sites.isNotEmpty()
+            }
         }
     }
     return if (left.isEmpty()) split else split + next.copy(sites = left)
@@ -112,7 +113,11 @@ private fun Difference.isSameType(other: Difference): Boolean = need == Need.TYP
 
 /** Two differences of one meaning, which take one parameter. */
 internal fun Difference.merged(other: Difference): Difference = (if (need < other.need) other else this)
-    .copy(isReified = isReified || other.isReified, sites = sites + other.sites)
+    .copy(
+        isReified = isReified || other.isReified,
+        sites = sites + other.sites,
+        isNullable = isNullable || other.isNullable,
+    )
 
 private val TYPE_WORD = Regex("""[\w$.:]*[\w$]|\W""")
 

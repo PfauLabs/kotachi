@@ -48,7 +48,9 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         this.differences.forEach { differences.merge(it.meaning, it, Difference::merged) }
 
         val ordered =
-            differences.values.sortedWith(compareBy({ (val a, val b) -> (a ?: b)?.index ?: -1 }, { it.meaning }))
+            withoutNarrowed(differences.values).sortedWith(
+                compareBy({ (val a, val b) -> (a ?: b)?.index ?: -1 }, { it.meaning }),
+            )
         return Shared(size, logic, ordered, paired, locals.bound)
     }
 
@@ -93,17 +95,18 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         differences += Difference(need, x, y, textX, textY, meaning)
     }
 
-    fun addTypes(x: Node, y: Node) {
+    /** [areResults]: one function cannot give a null to those that never do. */
+    fun addTypes(x: Node, y: Node, areResults: Boolean = false) {
         val typeX = x.type
         val typeY = y.type
         val isKnown = typeX != null && typeY != null && typeX != typeY && !twins.areSame(typeX, typeY)
         // `null` is a value of any nullable type.
         if (isKnown && typeX != NULL_TYPE && typeY != NULL_TYPE) {
-            addType(typeX, typeY, x.isReified)
+            addType(typeX, typeY, x.isReified, areResults)
         }
     }
 
-    private fun addType(typeX: String, typeY: String, isReified: Boolean) {
+    private fun addType(typeX: String, typeY: String, isReified: Boolean, areResults: Boolean = false) {
         twins.nestedClass(typeX, typeY)?.let {
             addClass(it)
             return
@@ -112,7 +115,7 @@ internal class Tally(private val twins: Twins, private val locals: Locals) {
         val [partX, partY] = differingPart(typeX, typeY)
         // The nullable type does for both when the code on it is the same.
         val isNullability = partX.removeSuffix("?") == partY.removeSuffix("?") || "?" in setOf(partX, partY)
-        if (!isNullability) {
+        if (areResults || !isNullability) {
             val meaning = "type|$partX|$partY"
             differences += Difference(Need.TYPE, null, null, shortType(partX), shortType(partY), meaning, isReified)
         }
@@ -140,7 +143,8 @@ private fun headNeed(x: Node, y: Node): Need? {
 }
 
 /** A call that asks for its type arguments at run time. */
-private val Node.isReified: Boolean get() = kids.any { it.kind == CodeKind.TYPE && it.name == Code.REIFIED }
+private val Node.isReified: Boolean
+    get() = name == Code.REIFIED || kids.any { it.kind == CodeKind.TYPE && it.name == Code.REIFIED }
 
 private fun operator(node: Node): String = node.name.substringBefore(' ')
 
@@ -152,3 +156,21 @@ private fun textsOf(x: Node?, y: Node?, text: (Node) -> String): Pair<String, St
 }
 
 private fun headText(node: Node): String = if (node.kind == CodeKind.OPERATOR) operator(node) else shortName(node.name)
+
+/** What a property gives after a check is no parameter besides its value: the shared code has the check too. */
+private fun withoutNarrowed(differences: Collection<Difference>): List<Difference> {
+    val uses = differences.filter { it.need == Need.FUNCTION && it.a?.kind == CodeKind.READ }
+        .groupBy { it.textA to it.textB }
+    val values = differences.filter { it.need == Need.VALUE }.map { it.textA to it.textB }.filter { it in uses }
+    return differences.mapNotNull { difference ->
+        val texts = difference.textA to difference.textB
+        when {
+            texts !in values -> difference
+
+            difference.need == Need.VALUE ->
+                difference.copy(sites = difference.sites + uses.getValue(texts).flatMap { it.sites })
+
+            else -> null
+        }
+    }
+}

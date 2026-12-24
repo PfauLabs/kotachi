@@ -8,7 +8,6 @@ import io.pfaulabs.kotachi.clones.shortType
 import io.pfaulabs.kotachi.semantic.CodeKind
 import io.pfaulabs.kotachi.semantic.Decl
 import io.pfaulabs.kotachi.semantic.DeclKind
-import io.pfaulabs.kotachi.semantic.EXT_PREFIX
 import java.util.HashMap // determinism: lookup only
 import java.util.TreeMap
 import java.util.TreeSet
@@ -19,6 +18,8 @@ private val WORD = Regex("""[A-Z]?[a-z]+\d*|[A-Z]+(?![a-z])\d*|\d+""")
 
 private val EXTENDING = setOf(DeclKind.CLASS, DeclKind.OBJECT, DeclKind.COMPANION)
 
+/** `:app/main` in `+ :app/main|fun|demo.plus`. */
+private val UNIT_ID = Regex("""(:[^|\s]*)\|""")
 private val CLASS_NAME = Regex("""[\w.]+""")
 
 /** Everyone writes them alike. */
@@ -89,11 +90,11 @@ internal class Modules(private val program: Program) {
 
     /** The modules whose declarations and classes the function uses. */
     private fun usedUnits(tree: Tree): Set<String> {
-        val ofNames = tree.nodes.filter { it.kind != CodeKind.LITERAL && '|' in it.name && EXT_PREFIX !in it.name }
-            .map { it.name.removePrefix("?.").substringBefore('|') }
-        val ofTypes = tree.nodes.mapNotNull { it.type }.distinct()
-            .flatMap { type -> CLASS_NAME.findAll(type).mapNotNull { unitsByClass[it.value] } }
-        return (ofNames.filter { it in program.units } + ofTypes).toCollection(TreeSet())
+        val names = tree.nodes.filter { it.kind != CodeKind.LITERAL }.map { it.name }.distinct()
+        val types = tree.nodes.mapNotNull { if (it.kind == CodeKind.TYPE) it.name else it.type }.distinct()
+        return names.flatMap { name -> UNIT_ID.findAll(name).map { it.groupValues[1] } }.filter { it in program.units }
+            .plus(types.flatMap { type -> CLASS_NAME.findAll(type).mapNotNull { unitsByClass[it.value] } })
+            .toCollection(TreeSet())
     }
 
     /** Every library that the code uses is one that the module uses too. */
@@ -140,7 +141,9 @@ internal class SharedCode(private val program: Program) {
             val groups = trees.filter(isCopy)
                 .groupByTo(TreeMap()) { tree -> tree.root.identity { known[it] ?: it } }
                 .values.filter { it.size > 1 }
-            names = groups.flatMap { group -> group.map { it.decl.key to group.first().decl.key } }.toMap(TreeMap())
+            // A call of an `open` copy may run another body.
+            names = groups.map { group -> group.filter { it.decl.modality == "final" } }.filter { it.isNotEmpty() }
+                .flatMap { group -> group.map { it.decl.key to group.first().decl.key } }.toMap(TreeMap())
             if (names == known) {
                 return groups
             }
