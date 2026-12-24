@@ -47,7 +47,7 @@ plugins {
 Then run from your project root (runs on **JDK 17+**, analyzes **Kotlin 2.2+** JVM, Android, and KMP builds; tested on Gradle 8.14 and 9.9):
 
 ```bash
-./gradlew kotachiCheck                      # lint the entire build (all 19 rules)
+./gradlew kotachiCheck                      # lint the entire build (all 20 rules)
 ./gradlew kotachiCheck --rule-profile=slop  # only the highest-precision rules
 ./gradlew kotachiFix --preview              # preview mechanical fixes
 ./gradlew kotachiFix                        # apply fixes, verified by K2
@@ -223,21 +223,21 @@ Findings become annotations on the pull request and fail the step. If `settings.
 
 ## What it catches
 
-All **19 rules** run by default. Rules graduate to the **`slop`** profile only after proving **≥ 80% precision** across **≥ 30** hand-labeled findings on real repositories, unseen ones included:
+All **20 rules** run by default. Rules graduate to the **`slop`** profile only after proving **≥ 80% precision** across **≥ 30** hand-labeled findings on real repositories, unseen ones included:
 
 - **Async &amp; coroutines** — [`blocking-in-async`](docs/rules/blocking-in-async.md) (`suspend` functions and coroutine bodies transitively reaching blocking I/O without `Dispatchers.IO`).
-- **Dead &amp; unwired code** — [`unwired-code`](docs/rules/unwired-code.md) *(autofix)* (dead declarations and clusters unreachable from any entry point, or test-only), [`write-only-state`](docs/rules/write-only-state.md) *(autofix)* (`var` state assigned and never read), [`inert-config-field`](docs/rules/inert-config-field.md) (config classes and `object` singletons with fields never read), [`fake-implementation`](docs/rules/fake-implementation.md) (placeholder bodies returning stub/constant success), [`unread-property`](docs/rules/unread-property.md) (constructor properties filled in and never read), [`unproduced-variant`](docs/rules/unproduced-variant.md) (enum entries and types the code checks for but never produces), [`semantic-clone`](docs/rules/semantic-clone.md) (functions that do exactly the same, name for resolved name).
+- **Dead &amp; unwired code** — [`unwired-code`](docs/rules/unwired-code.md) *(autofix)* (dead declarations and clusters unreachable from any entry point, or test-only), [`write-only-state`](docs/rules/write-only-state.md) *(autofix)* (`var` state assigned and never read), [`inert-config-field`](docs/rules/inert-config-field.md) (config classes and `object` singletons with fields never read), [`fake-implementation`](docs/rules/fake-implementation.md) (placeholder bodies returning stub/constant success), [`unread-property`](docs/rules/unread-property.md) (constructor properties filled in and never read), [`unproduced-variant`](docs/rules/unproduced-variant.md) (enum entries and types the code checks for but never produces), [`semantic-clone`](docs/rules/semantic-clone.md) (functions that do exactly the same, name for resolved name), [`repeated-logic`](docs/rules/repeated-logic.md) (look-alike functions, rewritten helpers and shared blocks, with what differs and where the shared code could go).
 - **Contracts &amp; abstractions** — [`overwide-contract`](docs/rules/overwide-contract.md) *(autofix)* (`T?` parameters no caller ever passes `null` to), [`single-impl-abstraction`](docs/rules/single-impl-abstraction.md) (internal interfaces with one impl and no test double), [`injected-methods`](docs/rules/injected-methods.md) (constructors injecting multiple methods of the same collaborator as separate function parameters), [`constant-parameter`](docs/rules/constant-parameter.md) (flags and callbacks with one value at every call, so a branch never runs), [`unused-contract-member`](docs/rules/unused-contract-member.md) (interface members nothing uses through the interface).
 - **Architecture &amp; tests** — [`package-cycle`](docs/rules/package-cycle.md), [`long-file`](docs/rules/long-file.md), [`wide-directory`](docs/rules/wide-directory.md), [`time-in-test`](docs/rules/time-in-test.md) (wall-clock sleeps and time-dependent assertions in tests), [`test-without-subject`](docs/rules/test-without-subject.md) (tests that never reach production code), [`skipped-test`](docs/rules/skipped-test.md) (JUnit tests that return a value and so never run).
 
 <details>
-<summary><b>Full rule catalog (6 <code>slop</code> + 3 <code>architecture</code> + 10 <code>experimental</code> rules)</b></summary>
+<summary><b>Full rule catalog (6 <code>slop</code> + 3 <code>architecture</code> + 11 <code>experimental</code> rules)</b></summary>
 
 | Rule (`slop`) | Precision | Autofix | Catches |
 |---|---:|:---:|---|
 | [`unwired-code`](docs/rules/unwired-code.md) | 100% | Yes | Dead declarations and clusters unreachable from any entry point (or test-only) |
 | [`overwide-contract`](docs/rules/overwide-contract.md) | 97% | Yes | Nullable parameters of internal functions that no caller passes `null` to |
-| [`semantic-clone`](docs/rules/semantic-clone.md) | 100% | — | Functions in different files that do exactly the same, name for resolved name |
+| [`semantic-clone`](docs/rules/semantic-clone.md) | 100% | — | Functions that do exactly the same, name for resolved name |
 | [`constant-parameter`](docs/rules/constant-parameter.md) | 98% | — | Flags and callbacks with one value at every call, so a branch never runs |
 | [`unproduced-variant`](docs/rules/unproduced-variant.md) | 98% | — | Enum entries and types production code checks for but never produces |
 | [`blocking-in-async`](docs/rules/blocking-in-async.md) | 91% | — | `suspend` functions and coroutines reaching blocking I/O without `Dispatchers.IO` |
@@ -245,6 +245,7 @@ All **19 rules** run by default. Rules graduate to the **`slop`** profile only a
 | Group | Rules (`architecture` &amp; `experimental`) |
 |---|---|
 | **Architecture** | [`package-cycle`](docs/rules/package-cycle.md) · [`long-file`](docs/rules/long-file.md) · [`wide-directory`](docs/rules/wide-directory.md) |
+| **Copied and changed code** | [`repeated-logic`](docs/rules/repeated-logic.md) |
 | **Hollow layers &amp; stubs** | [`single-impl-abstraction`](docs/rules/single-impl-abstraction.md) *(100%)* · [`injected-methods`](docs/rules/injected-methods.md) · [`fake-implementation`](docs/rules/fake-implementation.md) *(100%)* |
 | **Dead state &amp; settings** | [`write-only-state`](docs/rules/write-only-state.md) *(autofix, 100%)* · [`inert-config-field`](docs/rules/inert-config-field.md) *(100%)* · [`unread-property`](docs/rules/unread-property.md) *(85%)* |
 | **Overwide interfaces** | [`unused-contract-member`](docs/rules/unused-contract-member.md) *(100%)* |

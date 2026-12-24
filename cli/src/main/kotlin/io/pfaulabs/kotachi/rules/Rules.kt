@@ -94,6 +94,7 @@ internal val RULES: List<Rule> = listOf(
     UnproducedVariant,
     UnreadProperty,
     SemanticClone,
+    RepeatedLogic,
     InertConfigField,
     FakeImplementation,
     WriteOnlyState,

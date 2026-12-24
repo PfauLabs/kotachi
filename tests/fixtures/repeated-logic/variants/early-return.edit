@@ -1,0 +1,12 @@
+A `return` in the middle of the block cannot move into a function.
+
+--- src/main/kotlin/demo/Tables.kt
+    val body = cells
++++
+    if (width > 80) return title
+    val body = cells
+--- src/main/kotlin/demo/Tables.kt
+    val text = parts
++++
+    if (size > 80) return 0
+    val text = parts

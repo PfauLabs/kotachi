@@ -1,0 +1,30 @@
+package io.pfaulabs.kotachi.clones
+
+import java.util.TreeSet
+
+/** How many words of a package name a library. */
+private const val PACKAGE_WORDS = 3
+private val STANDARD_PACKAGES = setOf("kotlin", "java", "javax")
+
+/** The packages of libraries other than the standard ones whose declarations the function uses. */
+internal fun Tree.libraryPackages(): Set<String> = nodes.map { it.label }.filter { EXTERNAL in it }.distinct()
+    .map { it.substringAfter(EXTERNAL).split('.').takeWhile { word -> word.first().isLowerCase() }.dropLast(1) }
+    .filter { it.isNotEmpty() && it.first() !in STANDARD_PACKAGES }
+    .mapTo(TreeSet()) { it.take(PACKAGE_WORDS).joinToString(".") }
+
+/** `List<User>` for `kotlin.collections.List<demo.User>`. */
+internal fun shortType(type: String): String =
+    type.replace(Regex("""[\w$]+\.(?=[\w$])"""), "").replace(Regex("""\$(\d+)"""), "T$1")
+
+/** `trim` for `ext|kotlin.text.trim`, `Table.pad` for `:app/main|fun|demo.Table.pad(kotlin.String)`. */
+internal fun shortName(key: String): String {
+    val parts = pathOf(key)
+    val isMember = parts.size > 1 && parts[parts.size - 2].firstOrNull()?.isUpperCase() == true
+    return parts.takeLast(if (isMember) 2 else 1).joinToString(".")
+}
+
+/** `pad` for `:app/main|fun|demo.Table.pad(kotlin.String)`. */
+internal fun simpleName(key: String): String = pathOf(key).last()
+
+private fun pathOf(key: String): List<String> =
+    key.removePrefix("?.").substringAfterLast('|').substringBefore('(').substringBefore('[').split('.')

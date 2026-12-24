@@ -1,0 +1,140 @@
+package io.pfaulabs.kotachi.clones
+
+import io.pfaulabs.kotachi.semantic.CodeKind
+import java.util.TreeMap
+
+/** Code of [host] that does what the function [helper] does. */
+internal class Repeat(
+    val host: Tree,
+    val helper: Tree,
+    val place: Place,
+    /** What a call would pass, by the parameter's name; `this` for the receiver. */
+    val arguments: Map<String, String>,
+    val size: Int,
+    val logic: Int,
+)
+
+/** The first place in [host] with the body of [helper], with any code where the helper uses a parameter. */
+internal fun findRepeat(host: Tree, helper: Tree): Repeat? {
+    val last = helper.statements.lastOrNull() ?: return null
+    val result = if (last.kind == CodeKind.RETURN) last.kids.singleOrNull() else null
+    if (result == null && helper.root.type != "kotlin.Unit") {
+        return null
+    }
+
+    val body = helper.statements.dropLast(1) + (result ?: last)
+    val places = if (body.size == 1) expressions(host, body.single()) else sequences(host, body, result != null)
+    // An early `return` of the helper can only stand for one of the host.
+    val canLeave = body.any { it.jumpsOut() }
+    return places.firstNotNullOfOrNull { code ->
+        val match = Match(host, helper, code.place)
+        match.takeIf { !canLeave || endsAlike(code.place, helper) }?.of(code.nodes.zip(body), result != null)
+    }
+}
+
+/** Code of a host that may stand for the body of a helper. */
+private class Found(val nodes: List<Node>, val place: Place)
+
+private fun expressions(host: Tree, value: Node): List<Found> = host.nodes.drop(1)
+    .filter { it.label == value.label }
+    .map { Found(listOf(it), Place(it, it)) }
+
+private fun sequences(host: Tree, body: List<Node>, givesValue: Boolean): List<Found> {
+    val lists = listOf(host.statements) + host.nodes.filter { it.kind == CodeKind.BLOCK }.map { it.kids }
+    return lists.flatMap { it.windowed(body.size) }.mapNotNull { items ->
+        val value = if (givesValue) resultOf(items.last()) else items.last()
+        val nodes = items.dropLast(1) + listOfNotNull(value)
+        val isAlike = nodes.size == body.size && nodes.zip(body).all { (x, y) -> x.label == y.label }
+        if (isAlike) Found(nodes, Place(items.first(), items.last())) else null
+    }
+}
+
+/** The value in a statement: all of it, or what it returns or names. */
+private fun resultOf(statement: Node): Node? =
+    if (statement.kind in setOf(CodeKind.RETURN, CodeKind.YIELD, CodeKind.LET)) {
+        statement.kids.firstOrNull()
+    } else {
+        statement
+    }
+
+private fun endsAlike(place: Place, helper: Tree): Boolean = place.last == place.tree.statements.last() &&
+    isSameType(place.tree.root.type, helper.root.type)
+
+private fun isSameType(type: String?, wanted: String?): Boolean =
+    type == wanted || wanted == null || '$' in wanted || type == wanted.removeSuffix("?")
+
+/** One attempt to read the code at [place] as the body of [helper]. */
+private class Match(private val host: Tree, private val helper: Tree, private val place: Place) {
+    /** What the host has for each parameter of the helper; -1 is the instance it is called on. */
+    private val given = TreeMap<Int, Node>()
+
+    /** Locals of the helper by those of the host. */
+    private val locals = TreeMap<Int, Int>()
+
+    fun of(pairs: List<Pair<Node, Node>>, givesValue: Boolean): Repeat? {
+        val isAlike = pairs.all { (at, own) -> matches(at, own) } &&
+            (!givesValue || isSameType(pairs.last().first.type, helper.root.type))
+        val isComplete = helper.params.all { it.local in given || it.kids.isNotEmpty() }
+        val isCallable = isAlike && isComplete && passesInOrder()
+        if (!isCallable || isUsedAfter()) {
+            return null
+        }
+
+        val arguments = TreeMap<String, String>()
+        given.forEach { [param, node] -> arguments[if (param < 0) "this" else helper.localName(param)] = node.source }
+        val size = pairs.sumOf { it.first.size } - given.values.sumOf { it.size }
+        return Repeat(host, helper, place, arguments, size, pairs.sumOf { it.second.logic })
+    }
+
+    private fun matches(at: Node, own: Node): Boolean {
+        val binder = helper.binder(own.local)
+        return when {
+            own.kind == CodeKind.LOCAL && binder in helper.params ->
+                isSameType(at.type, binder?.type) && isGiven(at, own.local ?: INSTANCE)
+
+            own.kind == CodeKind.THIS -> (at.label == own.label || at.type == own.type) && isGiven(at, INSTANCE)
+
+            at.kind == CodeKind.LOCAL -> own.kind == CodeKind.LOCAL && locals[at.local] == own.local
+
+            else -> isSameNode(at, own) && at.kids.zip(own.kids).all { (kid, ownKid) -> matches(kid, ownKid) }
+        }
+    }
+
+    private fun isSameNode(at: Node, own: Node): Boolean {
+        val local = at.local
+        val ownLocal = own.local
+        if (own.kind == CodeKind.BIND && local != null && ownLocal != null) {
+            locals[local] = ownLocal
+        }
+
+        val hasType = own.kind == CodeKind.BIND || '$' in own.type.orEmpty() || at.type == own.type
+        return at.label == own.label && at.kids.size == own.kids.size && hasType
+    }
+
+    /** The first use of a parameter tells what the host passes; the others have to be the same value. */
+    private fun isGiven(at: Node, param: Int): Boolean {
+        val known = given.putIfAbsent(param, at) ?: return true
+        return at.isFixed && at.identity() == known.identity()
+    }
+
+    /** The call evaluates its arguments first: only what comes first in the code anyway can have an effect. */
+    private fun passesInOrder(): Boolean {
+        val inner = locals.keys
+        val leading = generateSequence(place.first) { it.kids.firstOrNull() }.firstOrNull { it in given.values }
+        return given.values.all { node ->
+            (node == leading || node.isFixed) && !node.jumpsOut() && node.outerLocals().none { it in inner }
+        }
+    }
+
+    /** The host needs a local of the repeated code later. */
+    private fun isUsedAfter(): Boolean {
+        val end = if (place.last.kind == CodeKind.LET) place.last.index else place.end
+        return place.after.any { node ->
+            node.kind == CodeKind.LOCAL && host.binder(node.local)?.let { it.index in place.first.index..<end } == true
+        }
+    }
+
+    private companion object {
+        const val INSTANCE = -1
+    }
+}

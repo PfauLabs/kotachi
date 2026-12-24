@@ -3,7 +3,7 @@ warning[semantic-clone]: `Table.pad` does exactly what `align` does
   |
 5 |     fun pad(row: String, by: String): String {
   |         ^^^
-   = evidence: the same parameters and body (76 tokens) at src/main/kotlin/demo/Align.kt:3:5
+   = evidence: the same parameters and body at src/main/kotlin/demo/Align.kt:3:5
    = evidence: apart from the names of locals, every name in both resolves to the same declaration
    = fix: call `align` instead and delete `Table.pad`
    = legit if: the two are meant to change independently; then say so with `// kotachi-ignore[semantic-clone]: <why they will differ>`

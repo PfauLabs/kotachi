@@ -1,0 +1,158 @@
+package io.pfaulabs.kotachi.rules
+
+import io.pfaulabs.kotachi.clones.Owner
+import io.pfaulabs.kotachi.clones.Tree
+import io.pfaulabs.kotachi.clones.identity
+import io.pfaulabs.kotachi.clones.libraryPackages
+import io.pfaulabs.kotachi.clones.shortType
+import io.pfaulabs.kotachi.semantic.Decl
+import io.pfaulabs.kotachi.semantic.DeclKind
+import java.util.HashMap // determinism: lookup only
+import java.util.TreeMap
+import java.util.TreeSet
+
+private val VERSION = Regex("""v?\d+|v\d+(alpha|beta)?\d*""")
+private val WORD = Regex("""[A-Z]?[a-z]+\d*|[A-Z]+(?![a-z])\d*|\d+""")
+private val EXTENDING = setOf(DeclKind.CLASS, DeclKind.OBJECT, DeclKind.COMPANION)
+private val APART = setOf("expect", "actual", "external")
+
+/** The quoted names of [decls], each with as much of its path, parameters or module as tells it from the others. */
+internal fun Program.namesOf(decls: List<Decl>): List<String> {
+    val withParams = { decl: Decl -> decl.params.joinToString(", ", "(", ")") { shortType(it.type) } }
+    val ways = listOf<(Decl) -> String>(
+        { displayName(it) },
+        { it.fqName },
+        { displayName(it) + withParams(it) },
+        { "${units[it.unit]?.projectPath ?: it.unit} ${it.fqName}${withParams(it)}" },
+    )
+    val way = ways.firstOrNull { way -> decls.map(way).let { it.distinct().size == it.size } } ?: ways.last()
+    return decls.map { "`${way(it)}`" }
+}
+
+/** [from] sees the function [to] of a module it depends on: it is not private to another file or class. */
+internal fun Program.canName(from: Decl, to: Decl): Boolean = when {
+    !to.isPrivate -> true
+    to.parent == null -> from.pos.file == to.pos.file
+    else -> ancestors(from).any { it.key == to.parent }
+}
+
+/** The functions of a program that may share code, and where the shared code could go. */
+internal class SharedCode(private val program: Program) {
+    /** Functions that people maintain and that run, in the order of the source. */
+    val trees: List<Tree> = program.decls.values.filter { isCandidate(it) }
+        .mapNotNull { decl -> decl.code?.let { Tree(decl, it, owner(decl)) } }
+        .sorted()
+    private val visibleUnits = HashMap<String, Set<String>>() // determinism: lookup only
+
+    private val packagesByUnit: Map<String, Set<String>> by lazy {
+        val packages = TreeMap<String, TreeSet<String>>()
+        for (tree in this.trees) {
+            packages.getOrPut(tree.decl.unit) { TreeSet() } += tree.libraryPackages()
+        }
+
+        packages
+    }
+
+    private fun owner(decl: Decl): Owner? {
+        val owner = program.parentOf(decl) ?: return null
+        val base = owner.supertypes.map { it.substringBefore('<') }.firstOrNull { !isInterface(it) }
+        val canExtend = owner.kind in EXTENDING && owner.flags.none { it == "value" || it == "inline" }
+        // One that cannot extend a class is as one that extends another class already.
+        return Owner(owner.key, if (canExtend) base else owner.key)
+    }
+
+    /** As far as kotachi knows: a library type may be a class. */
+    private fun isInterface(type: String): Boolean = program.decls[type]?.kind == DeclKind.INTERFACE
+
+    private fun isCandidate(decl: Decl): Boolean = decl.kind == DeclKind.FUN &&
+        decl.code != null &&
+        decl.flags.none { it in APART } &&
+        decl.annotationUses.none { it.simpleName == "Deprecated" } &&
+        program.isProduction(decl) &&
+        decl.key in program.productionLive
+
+    /** Copies: groups of functions with the same signature and body, those that call copies of each other included. */
+    fun copies(isCopy: (Tree) -> Boolean): List<List<Tree>> {
+        var names = emptyMap<String, String>()
+        while (true) {
+            val known = names
+            val groups = trees.filter(isCopy)
+                .groupByTo(TreeMap()) { tree -> tree.root.identity { known[it] ?: it } }
+                .values.filter { it.size > 1 }
+            names = groups.flatMap { group -> group.map { it.decl.key to group.first().decl.key } }.toMap(TreeMap())
+            if (names == known) {
+                return groups
+            }
+        }
+    }
+
+    /** One function can serve all of [trees] and there is a place for it. */
+    fun canShare(trees: List<Tree>): Boolean {
+        val decls = trees.map { it.decl }
+        val pairs = decls.flatMapIndexed { index, a -> decls.drop(index + 1).map { b -> a to b } }
+        return trees.map { it.isSuspend }.distinct().size == 1 &&
+            pairs.none { (a, b) -> (a.fqName == b.fqName && a.unit != b.unit) || areVersions(a, b) } &&
+            home(trees) != null
+    }
+
+    /** Where code that all of [trees] can call would go, in words, or null when there is no such place. */
+    fun home(trees: List<Tree>): String? {
+        val decls = trees.map { it.decl }.distinct()
+        val owners = decls.map { it.parent }.distinct()
+        val files = decls.map { it.pos.file }.distinct()
+        val units = decls.map { it.unit }.distinct()
+        val owner = owners.singleOrNull()?.let { program.decls[it] }
+        return when {
+            owner != null -> "in `${program.displayName(owner)}`"
+            files.size == 1 -> "in `${files.single().substringAfterLast('/')}`"
+            units.size == 1 -> "in `${commonPackage(decls)}`"
+            else -> homeUnit(units, trees)?.let { "in `${program.units[it]?.projectPath ?: it}`" }
+        }
+    }
+
+    private fun commonPackage(decls: List<Decl>): String {
+        val packages = decls.map { program.files[it.pos.file]?.packageName.orEmpty().split('.') }
+        val common = packages.reduce { known, next ->
+            known.zip(next).takeWhile { (a, b) -> a == b }.map { it.first }
+        }
+        return common.joinToString(".").ifEmpty { program.units[decls.first().unit]?.projectPath ?: ":" }
+    }
+
+    /** One of [units] that the others depend on, or else the closest module that all of them depend on. */
+    private fun homeUnit(units: List<String>, trees: List<Tree>): String? {
+        val common = units.map { visible(it) }.reduce { known, next -> known.filterTo(TreeSet()) { it in next } }
+        return units.firstOrNull { it in common }
+            ?: common.filter { program.units[it]?.isTest == false && hasLibraries(it, trees) }
+                .maxByOrNull { visible(it).size }
+    }
+
+    /** Every library that the code uses is one that the module uses too. */
+    private fun hasLibraries(unit: String, trees: List<Tree>): Boolean {
+        val known = visible(unit).flatMapTo(TreeSet()) { packagesByUnit[it].orEmpty() }
+        return trees.all { tree -> tree.libraryPackages().all { it in known } }
+    }
+
+    /** [from] itself and the units it depends on. */
+    fun visible(from: String): Set<String> = visibleUnits.getOrPut(from) {
+        val seen = sortedSetOf(from)
+        val queue = ArrayDeque(listOf(from))
+        while (queue.isNotEmpty()) {
+            program.units[queue.removeFirst()]?.dependencies.orEmpty().filter { seen.add(it) }.forEach { queue += it }
+        }
+
+        seen
+    }
+}
+
+/** `v1.parse` and `v2.parse`: each version of a format has to stay as it is. */
+private fun areVersions(a: Decl, b: Decl): Boolean {
+    val wordsA = words(a)
+    val wordsB = words(b)
+    return wordsA.size == wordsB.size && wordsA.zip(wordsB).any { (x, y) ->
+        x != y && VERSION.matches(x.trailingVersion()) && VERSION.matches(y.trailingVersion())
+    }
+}
+
+private fun words(decl: Decl): List<String> = WORD.findAll(decl.fqName).map { it.value.lowercase() }.toList()
+
+private fun String.trailingVersion(): String = Regex("""v?\d+$""").find(this)?.value.orEmpty()

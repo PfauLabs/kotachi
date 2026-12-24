@@ -160,7 +160,7 @@ internal class Roots(val program: Program) {
             program.models.roots().instantiatedAnnotations(),
         ) -> INSTANTIATED
 
-        !decl.isType && hasMemberEntryRoot(decl) -> FRAMEWORK
+        !decl.isType && hasEntryAnnotation(decl) -> FRAMEWORK
 
         !decl.isType && hasBindingOrLifecycle(program, decl) ->
             if (program.parentOf(decl)?.isType == true) {
@@ -178,21 +178,16 @@ internal class Roots(val program: Program) {
     }
 
     private fun hasTypeEntryRoot(decl: Decl): Boolean =
-        matchesRootMatcher(program, decl, nameOnly, program.models.roots().entryAnnotations()) ||
-            program.hasRuntimeProjectAnnotation(decl) ||
-            implementsEntrySupertype(program, decl)
+        hasEntryAnnotation(decl) || implementsEntrySupertype(program, decl)
 
-    private fun hasMemberEntryRoot(decl: Decl): Boolean =
+    private fun hasEntryAnnotation(decl: Decl): Boolean =
         matchesRootMatcher(program, decl, nameOnly, program.models.roots().entryAnnotations()) ||
             program.hasRuntimeProjectAnnotation(decl)
 
     /** True when an ancestor type is rooted by `entry_annotations` (not merely `instantiated_annotations`). */
     private fun inEntryAnnotatedClass(decl: Decl): Boolean = program.ancestors(decl).any { parent ->
         parent.kind != DeclKind.ANNOTATION_CLASS &&
-            (
-                matchesRootMatcher(program, parent, nameOnly, program.models.roots().entryAnnotations()) ||
-                    program.hasRuntimeProjectAnnotation(parent)
-                )
+            hasEntryAnnotation(parent)
     }
 
     private fun isPlainCtorProperty(decl: Decl): Boolean {

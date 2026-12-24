@@ -159,7 +159,7 @@ internal class ReferencePass(
     private val sourceIndex = walker.sourceIndex
     private val argumentFlow = ArgumentFlow(symbolResolver)
     private val callArguments = CallArguments(sourceIndex, walker.decls, walker.keyByPsi)
-    private val bodyDigester = BodyDigester()
+    private val codeReader = CodeReader(symbolResolver, sourceIndex)
     private val externalCalls = ExternalCallHelper(walker, symbolResolver, frameBuilder, callClassifier, argumentFlow)
 
     fun references(session: KaSession, file: KtFile, stringNames: MutableSet<String>) {
@@ -168,7 +168,6 @@ internal class ReferencePass(
             val unit = walker.unitById.getValue(unitId)
             val scope = FileScope(unit, walker.fileFacts.getValue(sourceIndex.relPath(file)).isGenerated)
             val directCalls = IdentityHashMap<KtCallExpression, Boolean>() // determinism: lookup only
-            bodyDigester.startFile()
             file.accept(
                 object : PsiRecursiveElementWalkingVisitor() {
                     override fun visitElement(element: PsiElement) {
@@ -239,17 +238,18 @@ internal class ReferencePass(
         } else {
             ParamInvokeTracker.collect(this, element, decl, frameBuilder, sourceIndex)
         }
-        val body = (element as? KtNamedFunction)
+        val code = (element as? KtNamedFunction)
             ?.takeIf { walker.unitById[decl.unit]?.isTest != true }
-            ?.let { bodyDigester.digest(it, key) }
+            ?.takeIf { walker.fileFacts[decl.pos.file]?.isGenerated != true }
+            ?.let { codeReader.read(this, it, key) }
         val hasRelations = overrides.isNotEmpty() || supertypes.isNotEmpty() || delegate != null
-        if (hasRelations || paramInvokeFrames.isNotEmpty() || body != null) {
+        if (hasRelations || paramInvokeFrames.isNotEmpty() || code != null) {
             walker.decls[key] = decl.copy(
                 overrides = overrides.toList(),
                 supertypes = supertypes,
                 delegate = delegate,
                 paramInvokeFrames = paramInvokeFrames,
-                body = body,
+                code = code,
             )
         }
     }
@@ -315,7 +315,6 @@ internal class ReferencePass(
         }
 
         val [target, viaGenerated] = symbolResolver.targetOf(this, symbol) ?: return
-        bodyDigester.record(element, target)
         val kind = forcedKind ?: kindOf(element, reference)
         val external = target.startsWith(EXT_PREFIX)
         if (external && kind != RefKind.CALL) {

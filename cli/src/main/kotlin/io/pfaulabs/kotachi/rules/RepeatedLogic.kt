@@ -1,0 +1,206 @@
+package io.pfaulabs.kotachi.rules
+
+import io.pfaulabs.kotachi.clones.Cluster
+import io.pfaulabs.kotachi.clones.Difference
+import io.pfaulabs.kotachi.clones.Family
+import io.pfaulabs.kotachi.clones.Need
+import io.pfaulabs.kotachi.clones.Repeat
+import io.pfaulabs.kotachi.clones.Tree
+import io.pfaulabs.kotachi.clones.candidates
+import io.pfaulabs.kotachi.clones.findBlocks
+import io.pfaulabs.kotachi.clones.findFamilies
+import io.pfaulabs.kotachi.clones.findRepeat
+import io.pfaulabs.kotachi.clones.params
+import io.pfaulabs.kotachi.semantic.CodeKind
+import io.pfaulabs.kotachi.semantic.Pos
+import java.util.TreeSet
+
+/** Code that was copied and then changed: look-alike functions, rewritten helpers and blocks that functions share. */
+internal object RepeatedLogic : Rule {
+    override val meta = RuleMeta(
+        name = "repeated-logic",
+        category = "Duplication",
+        profile = Profile.EXPERIMENTAL,
+        severity = Severity.WARNING,
+        summary = "Functions that are the same but for a few places, and blocks or whole functions written out again.",
+        fix = "write the shared code once, with a parameter for each difference, and call it from each place",
+    )
+
+    /** The expressions of a helper that is worth a call, and how many of them do something. */
+    private const val MIN_NEAR = 8
+    private const val MIN_NEAR_LOGIC = 2
+    private const val MIN_FAR = 12
+    private const val MIN_FAR_LOGIC = 4
+
+    /** What a call has to save, for each argument and for the call itself. */
+    private const val PER_ARGUMENT = 2
+    private const val PER_CALL = 4
+    private val DISPATCHED = setOf("override", "open", "abstract", "operator")
+
+    override fun check(program: Program): List<Finding> {
+        val code = program.sharedCode
+        // One function speaks for its exact copies, which `semantic-clone` reports.
+        val copies = code.copies { SemanticClone.isCandidate(program, it) }.flatMapTo(TreeSet()) { it.drop(1) }
+        val pairs = candidates(code.trees.filter { it !in copies }).filter { (a, b) -> code.canShare(listOf(a, b)) }
+        val repeats = repeats(program, pairs)
+        val explained = repeats.flatMapTo(TreeSet()) { repeat ->
+            listOf(repeat.host).filter { it.root.size <= repeat.size * 2 }
+        }
+        val rest = pairs.filter { (a, b) ->
+            a !in explained && b !in explained && repeats.none { setOf(it.host, it.helper) == setOf(a, b) }
+        }
+        val families = findFamilies(rest, code::canShare)
+        val inFamilies = families.flatMapTo(TreeSet()) { family -> family.others.map { it.tree } }
+        val blocks = findBlocks(rest.filter { (a, b) -> a !in inFamilies && b !in inFamilies }, code::canShare)
+        return repeats.groupBy { it.helper }.values.map { ofRepeats(program, it) } +
+            families.map { ofFamily(program, it) } +
+            blocks.map { ofBlocks(program, it) }
+    }
+
+    private fun repeats(program: Program, pairs: List<Pair<Tree, Tree>>): List<Repeat> {
+        val hosts = TreeSet<Tree>()
+        return pairs.mapNotNull { (a, b) ->
+            listOf(a to b, b to a).firstNotNullOfOrNull { (host, helper) ->
+                if (helper in hosts || !canCall(program, host, helper)) {
+                    null
+                } else {
+                    findRepeat(host, helper)?.takeIf { isWorthIt(it) }?.also { hosts += host }
+                }
+            }
+        }
+    }
+
+    /** A short helper is only worth a call when it is close by. */
+    private fun isWorthIt(repeat: Repeat): Boolean {
+        val isNear = repeat.host.decl.pos.file == repeat.helper.decl.pos.file
+        val isEnough = if (isNear) {
+            repeat.size >= MIN_NEAR && repeat.logic >= MIN_NEAR_LOGIC
+        } else {
+            repeat.size >= MIN_FAR && repeat.logic >= MIN_FAR_LOGIC
+        }
+        return isEnough && repeat.size >= repeat.arguments.size * PER_ARGUMENT + PER_CALL
+    }
+
+    private fun canCall(program: Program, host: Tree, helper: Tree): Boolean {
+        val needsInstance = program.needsInstance(helper.decl) && helper.decl.parent != host.decl.parent &&
+            helper.nodes.none { it.kind == CodeKind.THIS }
+        return !needsInstance && helper.decl.flags.none { it in DISPATCHED } &&
+            helper.decl.unit in program.sharedCode.visible(host.decl.unit)
+    }
+}
+
+/** Longer code in a message is cut. */
+private const val MAX_TEXT = 40
+private const val MAX_SHOWN = 4
+
+private fun ofRepeats(program: Program, repeats: List<Repeat>): Finding {
+    val first = repeats.first()
+    val [host, helper] = program.namesOf(listOf(first.host.decl, first.helper.decl))
+    val call = first.arguments.filterKeys { it != "this" }.map { "${it.key} = ${short(it.value)}" }
+    val receiver = first.arguments["this"]?.takeIf { it != "this" }?.let { "${short(it)}." }.orEmpty()
+    val name = first.helper.decl.name
+    val visibility = " (make it visible there first)".takeIf {
+        !program.canName(first.host.decl, first.helper.decl)
+    }.orEmpty()
+    val others = if (repeats.size > 1) " and ${plural(repeats.size - 1, "more function")}" else ""
+    return finding(
+        Subject(first.host, "repeat:${first.helper.decl.key}", first.place.pos),
+        message = "$host$others ${if (repeats.size > 1) "write" else "writes"} out what $helper does",
+        evidence = listOf("$helper at ${first.helper.decl.pos} has the same ${first.size} expressions") +
+            repeats.drop(1).map { "so does `${program.displayName(it.host.decl)}` at ${it.place.pos}" },
+        fix = "call `$receiver$name(${call.joinToString(", ")})`$visibility",
+    )
+}
+
+private fun ofFamily(program: Program, family: Family): Finding {
+    val places = family.differences.params
+    val same = when {
+        family.differences.isEmpty() -> "do the same"
+        places.isEmpty() -> "do the same with the members of their classes"
+        else -> "are the same code but for ${plural(places.size, "place")}"
+    }
+    return finding(
+        Subject(
+            family.center,
+            "family:${family.trees.map { it.decl.key }.sorted().take(2)}",
+            family.center.decl.pos,
+        ),
+        message = "${listed(program.namesOf(family.trees.map { it.decl }))} $same",
+        evidence = listOf("they share ${family.shared} of ${family.center.root.size} expressions") +
+            family.others.map { member ->
+                val differences = member.differences.params.map { differenceOf(it) }
+                "`${program.displayName(member.tree.decl)}` at ${member.tree.decl.pos} " +
+                    if (differences.isEmpty()) "has the same body" else "has ${listed(differences, MAX_SHOWN)}"
+            },
+        fix = "write the code once, ${home(program, family.trees, family.differences)}${taking(family.differences)}, " +
+            "and call it from each",
+    )
+}
+
+private fun ofBlocks(program: Program, cluster: Cluster): Finding {
+    val best = cluster.best
+    val names = program.namesOf(cluster.places.map { it.tree.decl }.distinct())
+    val verb = if (names.size == 1) "repeats" else "share"
+    val inputs = best.shared.inputs.map { best.a.tree.localName(it.first) }.distinct()
+    val takes = if (inputs.isEmpty()) "" else " that takes ${inputs.joinToString(", ") { "`$it`" }}"
+    val gives = best.output?.let { " and returns `$it`" }.orEmpty()
+    val pos = best.a.pos
+    return finding(
+        Subject(best.a.tree, "block:${cluster.places.map { it.tree.decl.key }.sorted().take(2)}", best.a.pos),
+        message = "${listed(names)} $verb a block of ${best.shared.size} expressions",
+        evidence = listOf("lines ${pos.line}-${pos.endLine} of ${pos.file}") +
+            (listOf(best) + cluster.others).map { run ->
+                val differences = run.shared.differences.params.map { differenceOf(it) }
+                "the same at ${run.b.pos}" +
+                    if (differences.isEmpty()) "" else ", with ${listed(differences, MAX_SHOWN)}"
+            },
+        fix =
+        "move it into a function ${home(program, cluster.places.map { it.tree }, cluster.differences)}$takes$gives" +
+            taking(cluster.differences),
+    )
+}
+
+private class Subject(val tree: Tree, val key: String, val pos: Pos)
+
+private fun finding(subject: Subject, message: String, evidence: List<String>, fix: String): Finding = Finding(
+    rule = RepeatedLogic.meta,
+    key = "${subject.tree.decl.key}|${subject.key}",
+    message = message,
+    pos = subject.pos,
+    evidence = evidence,
+    fix = fix,
+    legitIf = "they are alike by chance and will change for different reasons; " +
+        "then say so with `// kotachi-ignore[repeated-logic]: <why they will differ>`",
+)
+
+private fun home(program: Program, trees: List<Tree>, params: List<Difference>): String {
+    val members = params.filter { it.need == Need.MEMBER }.map { "`${it.textA}`" }
+    if (members.isNotEmpty()) {
+        val owners =
+            trees.mapNotNull { program.parentOf(it.decl) }.distinct().map { "`${program.displayName(it)}`" }
+        return "in a class that ${listed(owners)} extend, with ${listed(members, MAX_SHOWN)} as its members"
+    }
+
+    return program.sharedCode.home(trees) ?: "where all can see it"
+}
+
+private fun differenceOf(difference: Difference): String = when {
+    difference.a == null && difference.need != Need.TYPE -> "`${short(difference.textB)}` in addition"
+    difference.b == null && difference.need != Need.TYPE -> "no `${short(difference.textA)}`"
+    else -> "`${short(difference.textB)}` for `${short(difference.textA)}`"
+}
+
+private fun taking(params: List<Difference>): String {
+    val texts = params.params.map { param ->
+        val what = short(param.textA.ifEmpty { param.textB })
+        when (param.need) {
+            Need.VALUE -> "`$what` (`${param.type}`)"
+            Need.TYPE -> "the type `$what`"
+            Need.FUNCTION -> "a function for `$what`"
+            Need.STEP, Need.MEMBER, Need.IMPOSSIBLE -> "an optional step for `$what`"
+        }
+    }
+    return if (texts.isEmpty()) "" else ", taking ${listed(texts, MAX_SHOWN)}"
+}
+
+private fun short(text: String): String = if (text.length <= MAX_TEXT) text else text.take(MAX_TEXT - 1) + "…"

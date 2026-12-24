@@ -2,7 +2,7 @@
 
 **Profile:** slop · **Severity:** warning · **Category:** Duplication · **Precision:** 1.00 (50/50, 95% CI [0.93, 1.00])
 
-Functions in different files with the same parameters and body once locals are renamed and every other name is replaced by the declaration it resolves to. A copy-paste detector compares text; this compares what the names mean, so renamed locals and comments do not hide a copy, and equal text that calls different functions is not one.
+Functions with the same parameters and body once locals are renamed and every other name is replaced by the declaration it resolves to. A copy-paste detector compares text; this compares what the names mean, so renamed locals and comments do not hide a copy, and equal text that calls different functions is not one.
 
 ```text
 warning[semantic-clone]: `Table.pad` does exactly what `align` does
@@ -10,7 +10,7 @@ warning[semantic-clone]: `Table.pad` does exactly what `align` does
   |
 5 |     fun pad(row: String, by: String): String {
   |         ^^^
-   = evidence: the same parameters and body (76 tokens) at src/main/kotlin/demo/Align.kt:3:5
+   = evidence: the same parameters and body at src/main/kotlin/demo/Align.kt:3:5
    = evidence: apart from the names of locals, every name in both resolves to the same declaration
    = fix: call `align` instead and delete `Table.pad`
    = legit if: the two are meant to change independently; then say so with `// kotachi-ignore[semantic-clone]: <why they will differ>`
@@ -24,9 +24,9 @@ Keep one copy where both callers can see it, and call it from the other place.
 
 Guards are tested under [`tests/fixtures/semantic-clone/variants/`](../../tests/fixtures/semantic-clone/variants/):
 
-- Fewer than 50 tokens, or a difference in any literal, type, operator or resolved name.
-- `override` functions, `main`, `expect`/`actual`/`external` declarations, tests and generated code.
-- Copies in the same file, or in modules neither of which depends on the other.
+- Functions with fewer than 12 expressions, or a difference in any literal, type, operator or resolved name. [`repeated-logic`](repeated-logic.md) reports those that differ in a few places.
+- `override` functions, functions with an annotation a framework reads, `main`, `@Deprecated`, `expect`/`actual`/`external` declarations, tests and generated code.
+- Copies in modules where neither depends on the other, unless both depend on one that uses the same libraries.
 - Variants with one qualified name (Multi-Release JAR sources, platform source sets).
 - Copies in the public API of a published module, whose users call them.
 - Dead copies, which are [`unwired-code`](unwired-code.md) findings.

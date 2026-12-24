@@ -1,0 +1,62 @@
+== found/anonymous.kt
+repeated-logic: `first`, `second` share a block of 30 expressions
+    lines 11-14 of found/anonymous.kt
+    the same at found/anonymous.kt:25:13
+    fix: move it into a function in `anonymous.kt` that takes `names`, `seen` and returns `seen`
+== found/blocks.kt
+repeated-logic: `report`, `export` share a block of 30 expressions
+    lines 5-7 of found/blocks.kt
+    the same at found/blocks.kt:12:5
+    fix: move it into a function in `blocks.kt` that takes `rows` and returns `body`
+== found/callee.kt
+repeated-logic: `quoted`, `wrapped` are the same code but for 1 place
+    they share 24 of 25 expressions
+    `wrapped` at found/callee.kt:12:5 has `wrap` for `quote`
+    fix: write the code once, in `callee.kt`, taking a function for `quote`, and call it from each
+== found/hidden.kt
+semantic-clone: `Shop.tidy` does exactly what `Store.clean` does
+    the same parameters and body at found/hidden.kt:4:17
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: move `Store.clean` to where both can see it and call it from both
+== found/literals.kt
+repeated-logic: `minutes`, `hours` are the same code but for 2 places
+    they share 24 of 26 expressions
+    `hours` at found/literals.kt:10:5 has `'h'` for `'m'`, `3600` for `60`
+    fix: write the code once, in `literals.kt`, taking `'m'` (`Char`), `60` (`Int`), and call it from each
+== found/loops.kt
+repeated-logic: `total`, `weight` share a block of 23 expressions
+    lines 6-7 of found/loops.kt
+    the same at found/loops.kt:15:5
+    fix: move it into a function in `loops.kt` that takes `rows`, `sum` and returns `sum`
+== found/order.kt
+repeated-logic: `afterReset`, `usesNext` are the same code but for 1 place
+    they share 26 of 27 expressions
+    `usesNext` at found/order.kt:15:5 has `next()` for `step`
+    fix: write the code once, in `order.kt`, taking a function for `step`, and call it from each
+== found/repeats.kt
+repeated-logic: `greeting` writes out what `User.fullName` does
+    `User.fullName` at found/repeats.kt:4:9 has the same 12 expressions
+    fix: call `user.fullName()`
+repeated-logic: `path` writes out what `slug` does
+    `slug` at found/repeats.kt:7:14 has the same 10 expressions
+    fix: call `slug(text = folder)`
+== found/samefile.kt
+semantic-clone: `Table.pad` does exactly what `align` does
+    the same parameters and body at found/samefile.kt:10:5
+    apart from the names of locals, every name in both resolves to the same declaration
+    fix: call `align` instead and delete `Table.pad`
+== found/smartcast.kt
+repeated-logic: `show`, `store` share a block of 24 expressions
+    lines 6-7 of found/smartcast.kt
+    the same at found/smartcast.kt:15:5
+    fix: move it into a function in `smartcast.kt` that takes `tags`, `name`
+== found/twins.kt
+repeated-logic: `Cats.render`, `Dogs.render` are the same code but for 1 place
+    they share 22 of 23 expressions
+    `Dogs.render` at found/twins.kt:17:9 has `"no dogs"` for `"no cats"`
+    fix: write the code once, in a class that `Cats`, `Dogs` extend, with `cached`, `names` as its members, taking `"no cats"` (`String`), and call it from each
+== found/types.kt
+repeated-logic: `cats`, `dogs` are the same code but for 1 place
+    they share 27 of 27 expressions
+    `dogs` at found/types.kt:12:5 has `Dog` for `Cat`
+    fix: write the code once, in `types.kt`, taking the type `Cat`, and call it from each

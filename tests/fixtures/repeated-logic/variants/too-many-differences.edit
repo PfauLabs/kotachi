@@ -1,0 +1,9 @@
+With a step of its own and other calls it is another function.
+
+--- src/main/kotlin/demo/Durations.kt
+    val number = source.substring(0, end).trim().filter { it.isDigit() }
+    return number.toIntOrNull()?.let { it * 86400 }
++++
+    println(source)
+    val number = source.substring(end).padStart(4).takeWhile { it.isDigit() }
+    return number.toInt().coerceAtLeast(1)

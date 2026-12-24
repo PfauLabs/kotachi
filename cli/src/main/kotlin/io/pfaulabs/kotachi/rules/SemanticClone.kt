@@ -1,9 +1,7 @@
 package io.pfaulabs.kotachi.rules
 
+import io.pfaulabs.kotachi.clones.Tree
 import io.pfaulabs.kotachi.semantic.Decl
-import io.pfaulabs.kotachi.semantic.DeclKind
-import java.util.TreeMap
-import java.util.TreeSet
 
 /**
  * Functions in different files with the same signature and body once locals are renamed and every other name is
@@ -20,89 +18,67 @@ internal object SemanticClone : Rule {
     )
 
     /** Shorter functions coincide by chance, or cost less than sharing them. */
-    private const val MIN_TOKENS = 50
-    private val FIXED_FLAGS = setOf("override", "expect", "actual", "external", "main")
+    private const val MIN_SIZE = 12
+    private const val MIN_LOGIC = 4
+    private val FIXED_FLAGS = setOf("override", "main")
 
-    /** The copy to keep: the one most code can see already, then the first. */
-    private val CANONICAL_ORDER = compareBy<Decl>(
+    /** The copy to keep: the one that most code can call already, then the first. */
+    private fun canonicalOrder(program: Program) = compareBy<Decl>(
+        { program.needsInstance(it) },
         { listOf("public", "internal").indexOf(it.visibility).let { rank -> if (rank < 0) 2 else rank } },
         { it.pos },
     )
 
     override fun check(program: Program): List<Finding> {
-        val groups = TreeMap<String, ArrayList<Decl>>()
-        for (decl in program.decls.values) {
-            decl.body?.takeIf { isCandidate(program, decl) }?.let { groups.getOrPut(it.hash) { ArrayList() } += decl }
+        val code = program.sharedCode
+        return code.copies { isCandidate(program, it) }.flatMap { group ->
+            copies(program, group.sortedWith(compareBy(canonicalOrder(program)) { it.decl }))
         }
-
-        return groups.values.flatMap { copies(program, it.sortedWith(CANONICAL_ORDER)) }
     }
 
-    private fun isCandidate(program: Program, decl: Decl): Boolean = decl.kind == DeclKind.FUN &&
-        (decl.body?.tokens ?: 0) >= MIN_TOKENS &&
-        decl.flags.none { it in FIXED_FLAGS } &&
-        program.isProduction(decl) &&
-        decl.key in program.productionLive
+    /** [tree] is reported with its copies. One that a framework calls has to stay, whatever it repeats. */
+    fun isCandidate(program: Program, tree: Tree): Boolean = tree.root.size >= MIN_SIZE &&
+        tree.root.logic >= MIN_LOGIC &&
+        tree.decl.flags.none { it in FIXED_FLAGS } &&
+        tree.decl.annotationUses.all { program.isInertAnnotationName(it.fqName) }
 
-    private fun copies(program: Program, group: List<Decl>): List<Finding> {
-        val kept = ArrayList<Decl>()
+    private fun copies(program: Program, group: List<Tree>): List<Finding> {
+        val kept = ArrayList<Tree>()
         val findings = ArrayList<Finding>()
-        for (decl in group) {
-            val original = kept.firstOrNull { canShare(program, it, decl) }
+        for (tree in group) {
+            val original = kept.firstOrNull { canShare(program, it, tree) }
             when {
-                original == null -> kept += decl
+                original == null -> kept += tree
 
                 // Users of a published module call the copy too: it has to stay.
-                !program.isOutsideApi(decl) -> findings += finding(program, original, decl)
+                !program.isOutsideApi(tree.decl) -> findings += finding(program, original.decl, tree.decl)
             }
         }
 
         return findings
     }
 
-    /** One of the two modules sees the other. Two files of one name are variants of each other (`java16`, a target). */
-    private fun canShare(program: Program, a: Decl, b: Decl): Boolean {
-        if (a.pos.file == b.pos.file || a.fqName == b.fqName) {
-            return false
-        }
-
-        return a.unit == b.unit || sees(program, a.unit, b.unit) || sees(program, b.unit, a.unit)
-    }
-
-    private fun sees(program: Program, from: String, to: String): Boolean {
-        val seen = TreeSet<String>()
-        val queue = ArrayDeque(listOf(from))
-        while (queue.isNotEmpty()) {
-            val unit = program.units[queue.removeFirst()] ?: continue
-            for (dependency in unit.dependencies) {
-                if (dependency == to) {
-                    return true
-                }
-
-                if (seen.add(dependency)) {
-                    queue.addLast(dependency)
-                }
-            }
-        }
-
-        return false
-    }
+    /** There is a place that both can use. Two files of one name are variants of each other (`java16`, a target). */
+    private fun canShare(program: Program, a: Tree, b: Tree): Boolean =
+        (a.decl.fqName != b.decl.fqName || a.decl.pos.file == b.decl.pos.file) &&
+            program.sharedCode.home(listOf(a, b)) != null
 
     private fun finding(program: Program, original: Decl, copy: Decl): Finding {
-        val name = program.displayName(copy)
-        val originalName = program.displayName(original)
-        val share = if (original.isPrivate) {
-            "move `$originalName` to where both files can see it and call it from both"
+        val [name, originalName] = program.namesOf(listOf(copy, original))
+        val share = if (!program.canName(copy, original)) {
+            "move $originalName to where both can see it and call it from both"
+        } else if (program.needsInstance(original) && original.parent != copy.parent) {
+            "move $originalName out of its class and call it from both"
         } else {
-            "call `$originalName` instead and delete `$name`"
+            "call $originalName instead and delete $name"
         }
         return Finding(
             rule = meta,
             key = copy.key,
-            message = "`$name` does exactly what `$originalName` does",
+            message = "$name does exactly what $originalName does",
             pos = copy.pos,
             evidence = listOf(
-                "the same parameters and body (${copy.body?.tokens ?: 0} tokens) at ${original.pos}",
+                "the same parameters and body at ${original.pos}",
                 "apart from the names of locals, every name in both resolves to the same declaration",
             ),
             fix = share,

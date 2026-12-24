@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * Bumped on every change to the shape or meaning of [ProgramFacts]. Facts with another
  * version are never read: they come from another kotachi and are treated as absent.
  */
-const val FACTS_FORMAT_VERSION = 25
+const val FACTS_FORMAT_VERSION = 26
 
 /** Prefix on [Ref.to], [Decl.overrides], [Decl.supertypes], and [Frame.callee] for targets outside the project. */
 const val EXT_PREFIX = "ext|"
@@ -218,17 +218,9 @@ data class Decl(
      * the parameter does not escape (no non-call references) and every invocation is inside at least one frame.
      */
     val paramInvokeFrames: Map<Int, List<List<Frame>>> = emptyMap(),
-    /** For a production function with a body: what the body does, whatever its locals are called. */
-    val body: BodyDigest? = null,
+    /** For a production function with a body of some length: what it does. */
+    val code: Code? = null,
 )
-
-/**
- * The parameters and body of a function with comments and formatting dropped, locals and parameters renamed in
- * order of appearance, and every other name replaced by the declaration it resolves to: two functions with one
- * [hash] do the same thing.
- */
-@Serializable
-data class BodyDigest(val hash: String, val tokens: Int)
 
 /** One annotation application on a declaration or parameter, with its meta-annotations and string arguments. */
 @Serializable
@@ -568,4 +560,104 @@ private fun compareBoundMethodArg(a: BoundMethodArg, b: BoundMethodArg): Int {
     }
 
     return a.methodName.compareTo(b.methodName)
+}
+
+/** What a node of a [Code] does. */
+enum class CodeKind(val id: String) {
+    /** The function: its receiver and parameters as [BIND]s, then its statements. */
+    FUNCTION("fun"),
+
+    /** Statements. A block of one statement that binds nothing is that statement. */
+    BLOCK("block"),
+
+    /** The place where a local gets its name: a parameter, a `val`, an implicit `it` or `this` of a lambda. */
+    BIND("bind"),
+
+    /** A use of a local, a `this` that a lambda or an extension function brings included. */
+    LOCAL("local"),
+    LITERAL("literal"),
+
+    /** `val x = value`: the value, then the [BIND]s. */
+    LET("let"),
+
+    /** An enum entry, an `object` or a `const val`. */
+    CONSTANT("constant"),
+
+    /** The instance of an enclosing class. */
+    THIS("this"),
+    SUPER("super"),
+
+    /** A property that always gives the same value: a `val` without a getter of its own. */
+    GET("get"),
+
+    /** Any other property. */
+    READ("read"),
+    CALL("call"),
+    NEW("new"),
+
+    /** A named or spread argument. */
+    ARGUMENT("argument"),
+    OPERATOR("operator"),
+
+    /** `&&`, `||` and `?:`, which may skip their right side. */
+    LAZY("lazy"),
+    ASSIGN("assign"),
+    TYPE("type"),
+    LAMBDA("lambda"),
+    IF("if"),
+    WHEN("when"),
+    ENTRY("entry"),
+    LOOP("loop"),
+    RETURN("return"),
+
+    /** A `return` from a lambda; the label says how many lambdas are between the two. */
+    YIELD("yield"),
+
+    /** `break` and `continue`; the label says how many loops are between the jump and its own. */
+    BREAK("break"),
+    THROW("throw"),
+    TEMPLATE("template"),
+
+    /** Anything else; the label has its keywords. */
+    OTHER("other"),
+    ;
+
+    companion object {
+        private val BY_ID = entries.associateBy { it.id }
+
+        /** Of a label in [Code.labels]: its first word. */
+        fun of(label: String): CodeKind = BY_ID.getValue(label.substringBefore(' '))
+    }
+}
+
+/**
+ * The parameters and body of a function as a tree in which every name is resolved: a local is a number, any other
+ * name the key of its declaration, and a receiver that the source leaves out is written out. Two functions whose trees
+ * are equal do the same thing.
+ */
+@Serializable
+data class Code(
+    /** What nodes are, each once: the id of a [CodeKind], then what tells it apart, as `call ext|kotlin.text.trim`. */
+    val labels: List<String>,
+    /** Types of expressions and locals, each once; the type parameters of the function by their position. */
+    val types: List<String>,
+    /** The names of the locals; those of the parameters come first. */
+    val locals: List<String>,
+    /**
+     * The nodes in the order of the source, parents first, [NODE_FIELDS] numbers for each: its label, its type or -1,
+     * its local or -1, the number of the node after its last descendant, and where it starts and ends in [text].
+     */
+    val nodes: List<Int>,
+    /** The source of the function. */
+    val text: String,
+    /** Where [text] starts. */
+    val line: Int,
+    val col: Int,
+) {
+    companion object {
+        const val NODE_FIELDS = 6
+
+        /** In a label, before the name of something that has no key: a member of an object written in a function. */
+        const val UNNAMED = "??"
+    }
 }

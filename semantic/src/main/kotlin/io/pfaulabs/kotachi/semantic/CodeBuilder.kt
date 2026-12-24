@@ -1,0 +1,155 @@
+package io.pfaulabs.kotachi.semantic
+
+import com.intellij.psi.PsiElement
+import org.jetbrains.kotlin.analysis.api.KaSession
+import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaJavaFieldSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaKotlinPropertySymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolModality
+import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaVariableSymbol
+import org.jetbrains.kotlin.analysis.api.types.KaClassType
+import org.jetbrains.kotlin.analysis.api.types.KaType
+import org.jetbrains.kotlin.idea.references.KtReference
+import org.jetbrains.kotlin.idea.references.mainReference
+import org.jetbrains.kotlin.psi.KtElement
+import org.jetbrains.kotlin.psi.KtExpression
+import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtSimpleNameExpression
+import java.util.IdentityHashMap
+import java.util.TreeMap
+
+/** Annotations of types, the marks of Java types, and the packages of anonymous objects: they tell no code apart. */
+private val TYPE_MARKS = Regex("""@[\w.]+(\([^)]*\))? |!|[\w.]+(?=\.`<anonymous>`)""")
+
+/** Of the fields of a node, where its end is. */
+private const val END = 3
+
+/** A local that a node declares or uses, with the type it has there. */
+internal class CodeLocal(val number: Int, val type: KaType?)
+
+/** Collects the [Code] of [function] from the nodes that are added. */
+internal class CodeBuilder(private val session: KaSession, val function: KtNamedFunction) {
+    private val labels = Interned()
+    private val types = Interned()
+    private val localNames = ArrayList<String>()
+    private val nodes = ArrayList<Int>()
+
+    /** The locals by what declares them; the `this` of a lambda or an extension function by the function. */
+    private val locals = IdentityHashMap<PsiElement, Int>() // determinism: lookup only
+    private val receivers = IdentityHashMap<PsiElement, Int>() // determinism: lookup only
+    private val typeParameters = function.typeParameters.mapNotNull { it.name }
+    private val start = function.textRange.startOffset
+
+    fun build(pos: Pos): Code = Code(labels.all, types.all, localNames, nodes, function.text, pos.line, pos.col)
+
+    fun node(kind: CodeKind, label: String, at: PsiElement, type: KaType? = null, children: () -> Unit = {}) =
+        add(if (label.isEmpty()) kind.id else "${kind.id} $label", at, CodeLocal(-1, type), children)
+
+    fun local(kind: CodeKind, label: String, at: PsiElement, local: CodeLocal, children: () -> Unit = {}) =
+        add(if (label.isEmpty()) kind.id else "${kind.id} $label", at, local, children)
+
+    private fun add(label: String, at: PsiElement, local: CodeLocal, children: () -> Unit) {
+        val first = nodes.size
+        nodes += labels.of(label)
+        nodes += local.type?.let { types.of(shown(it)) } ?: -1
+        nodes += local.number
+        nodes += 0
+        nodes += at.textRange.startOffset - start
+        nodes += at.textRange.endOffset - start
+        children()
+        nodes[first + END] = nodes.size / Code.NODE_FIELDS
+    }
+
+    /** A new local that [owner] declares, or brings as its `this`. */
+    fun declare(owner: PsiElement, name: String, isReceiver: Boolean = false): Int {
+        localNames += name
+        val number = localNames.size - 1
+        (if (isReceiver) receivers else locals)[owner] = number
+        return number
+    }
+
+    fun localOf(owner: PsiElement): Int? = locals[owner]
+
+    fun receiverOf(owner: PsiElement): Int? = receivers[owner]
+
+    /** The type with the function's own type parameters by their position. */
+    fun normalized(type: String): String =
+        typeParameters.foldIndexed(type.replace(TYPE_MARKS, "")) { index, text, name ->
+            text.replace(Regex("(?<![\\w.])${Regex.escape(name)}(?![\\w.])")) { "$" + index }
+        }
+
+    fun shown(type: KaType): String = normalized(with(session) { renderType(type.fullyExpandedType) })
+
+    fun typeOf(element: PsiElement): KaType? = (element as? KtExpression)?.let { with(session) { it.expressionType } }
+}
+
+/** Texts by number, in the order they came. */
+private class Interned {
+    private val numbers = TreeMap<String, Int>()
+    val all = ArrayList<String>()
+
+    fun of(text: String): Int = numbers.getOrPut(text) {
+        all += text
+        all.size - 1
+    }
+}
+
+/** What the names in the code of a function stand for; [self] is the key of the function. */
+internal class CodeNames(
+    private val session: KaSession,
+    private val symbolResolver: SymbolResolver,
+    private val self: String,
+) {
+    /** The key, or `self` for a recursive call: copies call themselves. */
+    fun keyOf(symbol: KaSymbol): String? {
+        val target = symbolResolver.targetOf(session, symbol)?.key
+        return if (target == self) "self" else target
+    }
+
+    fun symbolOf(element: KtElement): KaSymbol? = with(session) {
+        // The Analysis API throws on some synthetic references.
+        try {
+            (element as? KtSimpleNameExpression)?.mainReference?.resolveToSymbol()
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
+
+    /** The key of what an operator, a `for` or a destructured name calls. */
+    fun targetOf(element: PsiElement): String? = with(session) {
+        element.references.filterIsInstance<KtReference>().firstNotNullOfOrNull { reference ->
+            try {
+                reference.resolveToSymbols().firstNotNullOfOrNull { keyOf(it) }
+            } catch (_: IllegalStateException) {
+                null
+            }
+        }
+    }
+
+    /** The class itself, also when a type alias names it. */
+    fun classOf(symbol: KaConstructorSymbol): KaSymbol =
+        with(session) { (symbol.returnType.fullyExpandedType as? KaClassType)?.symbol } ?: symbol
+
+    /** What declares a local: the parameter or the variable, or the lambda for an implicit `it`. */
+    fun ownerOf(symbol: KaSymbol): PsiElement? {
+        val isImplicit = symbol is KaValueParameterSymbol && symbol.isImplicitLambdaParameter
+        return if (isImplicit) with(session) { symbol.containingDeclaration }?.psi else symbol.psi
+    }
+
+    fun kindOf(symbol: KaVariableSymbol): CodeKind = when {
+        symbol is KaKotlinPropertySymbol && symbol.isConst -> CodeKind.CONSTANT
+        isStable(symbol) -> CodeKind.GET
+        else -> CodeKind.READ
+    }
+
+    private fun isStable(symbol: KaVariableSymbol): Boolean {
+        val hasField = symbol is KaKotlinPropertySymbol && !symbol.isDelegated &&
+            symbol.modality == KaSymbolModality.FINAL && symbol.getter?.isNotDefault != true
+        // Android's resource ids are not final in some builds, and still never change.
+        val isResource = symbol.callableId?.className?.pathSegments()?.first()?.asString() == "R"
+        return (symbol.isVal && (hasField || symbol is KaJavaFieldSymbol)) || isResource
+    }
+}

@@ -224,6 +224,8 @@ internal class Program(
 
     val unwiredRoots: Roots by lazy { Roots(this) }
 
+    val sharedCode: SharedCode by lazy { SharedCode(this) }
+
     /** Declarations production code reaches from its entry points; tests left out. */
     val productionLive: Set<String> by lazy {
         Reachability(this, unwiredRoots).live(includeTests = false, honorSuppressions = true)
@@ -300,6 +302,10 @@ internal class Program(
 }
 
 internal fun Program.parentOf(decl: Decl): Decl? = decl.parent?.let { decls[it] }
+
+/** A member that only an instance of its class can call. */
+internal fun Program.needsInstance(decl: Decl): Boolean =
+    parentOf(decl)?.kind?.let { it != DeclKind.OBJECT && it != DeclKind.COMPANION } == true
 
 internal fun Program.childDecls(key: String): List<Decl> = children[key].orEmpty().mapNotNull { decls[it] }
 

@@ -1,0 +1,124 @@
+package io.pfaulabs.kotachi.clones
+
+import io.pfaulabs.kotachi.semantic.CodeKind
+import java.util.TreeMap
+import java.util.TreeSet
+
+/** Too little code for a function of its own. */
+private const val MIN_SHARED = 12
+private const val MIN_LOGIC = 4
+
+/** Shorter functions that give a `Boolean` state one fact. */
+private const val MIN_CONDITION = 20
+
+/** More parameters than this make the shared function worse than the copies. */
+internal const val MAX_PARAMS = 7
+
+/** Expressions that a pair has to share for each point of cost; a larger group saves more and needs fewer. */
+private const val PER_COST_PAIR = 6
+private const val PER_COST_GROUP = 4
+
+/** The part of the larger function that has to be shared, in quarters. */
+private const val SHARED_QUARTERS = 3
+private const val QUARTERS = 4
+
+/** The expressions that go away when the copies become calls. */
+private const val MIN_GAIN = 6
+
+/** Functions that one function with parameters can replace. */
+internal class Family(
+    /** The one that the others are compared with. */
+    val center: Tree,
+    val others: List<Member>,
+    /** What differs in any of them, once each. */
+    val differences: List<Difference>,
+    /** The fewest expressions that the center shares with another. */
+    val shared: Int,
+) {
+    class Member(val tree: Tree, val differences: List<Difference>)
+
+    val trees: List<Tree> get() = listOf(center) + others.map { it.tree }
+}
+
+/** Groups the functions of [pairs]; [canShare] tells whether one function can serve all of a list. */
+internal fun findFamilies(pairs: List<Pair<Tree, Tree>>, canShare: (List<Tree>) -> Boolean): List<Family> {
+    val near = TreeMap<Tree, TreeSet<Tree>>()
+    for ([a, b] in pairs) {
+        if (likeness(a, b) != null) {
+            near.getOrPut(a) { TreeSet() } += b
+            near.getOrPut(b) { TreeSet() } += a
+        }
+    }
+
+    val left = TreeSet(near.keys)
+    val families = ArrayList<Family>()
+    while (left.isNotEmpty()) {
+        val center = left.maxBy { tree -> near.getValue(tree).count { it in left } }
+        val family = gather(center, connected(near, left, center), canShare)
+        left -= family?.trees?.toSet() ?: setOf(center)
+        family?.let { families += it }
+    }
+
+    return families
+}
+
+/** The functions that a chain of likenesses links to [center]: long lists of look-alikes compare neighbours only. */
+private fun connected(near: Map<Tree, Set<Tree>>, left: Set<Tree>, center: Tree): Set<Tree> {
+    val seen = TreeSet<Tree>()
+    val queue = ArrayDeque(listOf(center))
+    while (queue.isNotEmpty()) {
+        near[queue.removeFirst()].orEmpty()
+            .filter { it != center && it in left && seen.add(it) }
+            .forEach { queue += it }
+    }
+
+    return seen
+}
+
+private fun gather(center: Tree, others: Set<Tree>, canShare: (List<Tree>) -> Boolean): Family? {
+    val inputs = center.params.size
+    var differences = emptyList<Difference>()
+    var shared = center.root.size
+    val members = ArrayList<Family.Member>()
+    val likes = others.mapNotNull { other -> likeness(center, other)?.let { other to it } }
+        .sortedBy { (_, likeness) -> likeness.cost }
+    for ([tree, likeness] in likes) {
+        val all = differences.with(likeness.differences)
+        val least = minOf(shared, likeness.size)
+        val isServed = least >= PER_COST_GROUP * all.totalCost() && inputs + all.params.size <= MAX_PARAMS
+        if (isServed && canShare(listOf(center) + members.map { it.tree } + tree)) {
+            differences = all
+            shared = least
+            members += Family.Member(tree, likeness.differences)
+        }
+    }
+
+    val perCost = if (members.size > 1) PER_COST_GROUP else PER_COST_PAIR
+    // What stays of each copy: the call and what it passes.
+    val call = 1 + inputs + differences.params.size
+    val isWorthIt = members.isNotEmpty() && shared >= perCost * differences.totalCost() &&
+        members.size * shared >= (members.size + 1) * call + MIN_GAIN
+    return Family(center, members, differences, shared).takeIf { isWorthIt }
+}
+
+/** What [a] and [b] share when that is most of both and the rest can become parameters. */
+private fun likeness(a: Tree, b: Tree): Shared? {
+    val shared = Unifier(a, b).unifyFunctions(a, b)
+    val isMost = shared.size * QUARTERS >= maxOf(a.root.size, b.root.size) * SHARED_QUARTERS
+    val isEnough = shared.size >= MIN_SHARED && shared.logic >= MIN_LOGIC &&
+        shared.size >= PER_COST_GROUP * shared.cost
+    return shared.takeIf { isMost && isEnough && !onlyHandsOn(a, it) && !statesFacts(a, it) }
+}
+
+/** Two short conditions on different numbers or texts may both be right, and are easier to read apart. */
+private fun statesFacts(tree: Tree, shared: Shared): Boolean = tree.root.type == "kotlin.Boolean" &&
+    shared.size < MIN_CONDITION && shared.differences.any { it.a?.kind == CodeKind.LITERAL }
+
+/** The functions differ only in what they pass to the project function they consist of: it is the shared one. */
+private fun onlyHandsOn(tree: Tree, shared: Shared): Boolean {
+    val last = tree.statements.lastOrNull() ?: return true
+    val call = if (last.kind == CodeKind.RETURN) last.kids.singleOrNull() ?: last else last
+    val isOwnCall = call.kind == CodeKind.CALL && EXTERNAL !in call.name
+    return isOwnCall && shared.size - call.size < MIN_SHARED &&
+        shared.differences.all { it.need <= Need.TYPE && (it.a == null || it.a.index in call.range) }
+}
