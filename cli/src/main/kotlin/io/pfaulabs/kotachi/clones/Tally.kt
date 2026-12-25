@@ -99,7 +99,8 @@ private fun withoutInlined(differences: List<Difference>): List<Difference> {
     val inlined = named.mapNotNull { gap -> passed.firstOrNull { it.holdsUses(gap) }?.let { gap to it } }
     // The value under the name is what the other copy has in that place.
     val same = inlined.filter { [gap, difference] -> isNamed(gap, difference) }.map { it.second }
-    return differences - inlined.map { it.first }.toSet() - same.toSet()
+    val dropped = inlined.mapTo(LinkedHashSet()) { it.first }.apply { addAll(same) }
+    return differences.filter { it !in dropped }
 }
 
 private fun Difference.holdsUses(gap: Difference): Boolean {

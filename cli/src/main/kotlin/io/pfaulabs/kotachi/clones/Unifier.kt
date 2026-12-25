@@ -74,8 +74,11 @@ internal class Unifier(
         }
 
         // The function that makes the call has the arguments that only one of them passes.
-        val kids = if (hasSameKids) x.kids.zip(y.kids) else alignment.align(x.kids, y.kids).map { it.a to it.b }
-        kids.forEach { [kidX, kidY] -> unify(kidX, kidY) }
+        if (hasSameKids) {
+            x.kids.zip(y.kids).forEach { [kidX, kidY] -> unify(kidX, kidY) }
+        } else {
+            alignment.align(x.kids, y.kids).forEach { (val a, val b) -> unify(a, b) }
+        }
     }
 
     /** The [parts] of [x] and [y] or else [whole], whichever saves more. */

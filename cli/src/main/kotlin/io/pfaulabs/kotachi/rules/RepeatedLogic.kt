@@ -243,18 +243,20 @@ private fun ofBlocks(program: Program, cluster: Cluster, others: List<Cluster>):
         key = "${best.a.tree.decl.key}|block:${cluster.places.map { it.tree.decl.key }.distinct().sorted()}",
         pos = pos,
         message = "${listed(names)} $verb a block of ${best.shared.size} expressions",
-        evidence = listOf("lines ${pos.line}-${pos.endLine} of ${pos.file}") +
-            (listOf(best) + cluster.others).map { run ->
+        evidence = buildList {
+            add("lines ${pos.line}-${pos.endLine} of ${pos.file}")
+            (listOf(best) + cluster.others).mapTo(this) { run ->
                 val differences = run.shared.differences.shown
                 "the same at ${run.b.pos}" +
                     if (differences.isEmpty()) "" else ", with ${listed(differences)}"
-            } +
-            cluster.parts.map { run ->
+            }
+            cluster.parts.mapTo(this) { run ->
                 "`${program.displayName(run.b.tree.decl)}` has ${run.shared.size} of them at ${run.b.pos}"
-            } +
-            others.map { other ->
+            }
+            others.mapTo(this) { other ->
                 "another block of ${other.best.shared.size}: ${other.places.joinToString(", ") { "${it.pos}" }}"
-            },
+            }
+        },
         fix = existing(program, cluster)
             ?: (
                 "move it into a function ${home(program, cluster.places.map { it.nodes }, cluster.differences)}" +
