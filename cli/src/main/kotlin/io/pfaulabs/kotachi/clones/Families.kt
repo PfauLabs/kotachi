@@ -6,7 +6,7 @@ import java.util.TreeMap
 import java.util.TreeSet
 
 /** Too little code for a function of its own. */
-private const val MIN_SHARED = 11
+private const val MIN_SHARED = 9
 private const val MIN_LOGIC = 4
 
 /** Shorter functions that give a `Boolean` state one fact. */
@@ -16,12 +16,15 @@ private const val MIN_CONDITION = 20
 internal const val MAX_PARAMS = 7
 
 /** Expressions that a pair has to share for each point of cost; a larger group saves more and needs fewer. */
-private const val PER_COST_PAIR = 6
-private const val PER_COST_GROUP = 4
+
+private const val PER_COST = 4
 
 /** The part of the larger function that has to be shared, in quarters. */
 private const val SHARED_QUARTERS = 3
 private const val QUARTERS = 4
+
+/** As many shared expressions are worth a function that takes the rest of the larger copy. */
+private const val MIN_LARGE = 20
 
 /** The expressions that go away when the copies become calls. */
 private const val MIN_GAIN = 6
@@ -86,7 +89,7 @@ private fun gather(center: Tree, others: Set<Tree>, canShare: (List<Tree>) -> Bo
     for ([tree, likeness] in likes) {
         val all = differences.with(likeness.differences)
         val least = minOf(shared, likeness.size)
-        val isServed = least >= PER_COST_GROUP * all.totalCost() && inputs + all.params.size <= MAX_PARAMS
+        val isServed = least >= PER_COST * all.totalCost() && inputs + all.params.size <= MAX_PARAMS
         val trees = buildList {
             add(center)
             members.mapTo(this) { it.tree }
@@ -99,24 +102,26 @@ private fun gather(center: Tree, others: Set<Tree>, canShare: (List<Tree>) -> Bo
         }
     }
 
-    val perCost = if (members.size > 1) PER_COST_GROUP else PER_COST_PAIR
     // What stays of each copy: the call and what it passes.
     val call = 1 + inputs + differences.params.size
-    val isWorthIt = members.isNotEmpty() && shared >= perCost * differences.totalCost() &&
+    val isWorthIt = members.isNotEmpty() && shared >= PER_COST * differences.totalCost() &&
         members.size * shared >= (members.size + 1) * call + MIN_GAIN
     return Family(center, members, differences, shared).takeIf { isWorthIt }
 }
 
 /** What [a] and [b] share when that is most of both and the rest can become parameters. */
 private fun likeness(a: Tree, b: Tree): Shared? {
-    if (a.owner != b.owner && (a.callsSuper || b.callsSuper)) {
+    val isTied = a.owner != b.owner && (a.callsSuper || b.callsSuper)
+    if (isTied || a.nodes.usesUnnamed() || b.nodes.usesUnnamed()) {
         return null
     }
 
     val shared = Unifier(a, b).unifyFunctions()
-    val isMost = shared.size * QUARTERS >= maxOf(a.root.size, b.root.size) * SHARED_QUARTERS
+    // The larger one passes what it does more, when the shared code is much.
+    val whole = if (shared.size >= MIN_LARGE) minOf(a.root.size, b.root.size) else maxOf(a.root.size, b.root.size)
+    val isMost = shared.size * QUARTERS >= whole * SHARED_QUARTERS
     val isEnough = shared.size >= MIN_SHARED && shared.logic >= MIN_LOGIC &&
-        shared.size >= PER_COST_GROUP * shared.cost
+        shared.size >= PER_COST * shared.cost
     val isOwn = onlyHandsOn(a, shared) || statesFacts(a, shared) || isMirrored(a, b, shared)
     return shared.takeIf { isMost && isEnough && !isOwn }
 }

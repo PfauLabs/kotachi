@@ -7,16 +7,20 @@ import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.lexer.KtModifierKeywordToken
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtAnnotatedExpression
+import org.jetbrains.kotlin.psi.KtAnonymousInitializer
 import org.jetbrains.kotlin.psi.KtBlockExpression
 import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtConstantExpression
 import org.jetbrains.kotlin.psi.KtContainerNode
 import org.jetbrains.kotlin.psi.KtDeclaration
+import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtLabeledExpression
 import org.jetbrains.kotlin.psi.KtLambdaExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtParameter
 import org.jetbrains.kotlin.psi.KtParenthesizedExpression
+import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtSimpleNameExpression
 import org.jetbrains.kotlin.psi.KtStringTemplateExpression
@@ -44,24 +48,43 @@ private val PUNCTUATION = setOf(
     KtTokens.SEMICOLON,
 )
 
-/** Reads the [Code] of a function. */
+/** Reads the [Code] of functions, properties and the `init` of classes. */
 internal class CodeReader(private val symbolResolver: SymbolResolver, private val sourceIndex: SourceIndex) {
-    fun read(session: KaSession, function: KtNamedFunction, key: String): Code? {
-        if ((function.bodyExpression?.textLength ?: 0) < MIN_TEXT) {
+    fun read(session: KaSession, declaration: KtDeclaration, key: String): Code? {
+        val [owner, body] = codeIn(declaration) ?: return null
+        if (body < MIN_TEXT) {
             return null
         }
 
-        val builder = CodeBuilder(session, function)
-        FunctionReader(session, builder, CodeNames(session, symbolResolver, key)).read()
-        return builder.build(sourceIndex.pos(function))
+        val builder = CodeBuilder(session, owner)
+        val reader = FunctionReader(session, builder, CodeNames(session, symbolResolver, key))
+        when (owner) {
+            is KtNamedFunction -> reader.read(owner)
+            is KtProperty -> reader.property(owner)
+            is KtAnonymousInitializer -> reader.initializer(owner)
+        }
+        return builder.build(sourceIndex.pos(owner))
+    }
+
+    /** What has the code of [declaration], and how long the code is. Of several `init`s it is the longest. */
+    private fun codeIn(declaration: KtDeclaration): Pair<KtDeclaration, Int>? = when (declaration) {
+        is KtNamedFunction -> declaration to (declaration.bodyExpression?.textLength ?: 0)
+
+        is KtProperty ->
+            declaration to
+                listOf(declaration.initializer, declaration.delegateExpression, declaration.getter, declaration.setter)
+                    .sumOf { it?.textLength ?: 0 }
+
+        is KtClassOrObject -> declaration.getAnonymousInitializers().maxByOrNull { it.textLength }
+            ?.let { it to it.textLength }
+
+        else -> null
     }
 }
 
 /** Adds the nodes for the code of a function to [builder]. The functions below do it for each kind of code. */
 internal class FunctionReader(val session: KaSession, val builder: CodeBuilder, val names: CodeNames) {
-    private val function = builder.function
-
-    fun read() {
+    fun read(function: KtNamedFunction) {
         val resultType = with(session) { function.symbol.returnType }
         val isComposable = function.annotationEntries.any { it.shortName?.asString() == "Composable" }
         val label = buildList {
@@ -70,12 +93,12 @@ internal class FunctionReader(val session: KaSession, val builder: CodeBuilder, 
             }
 
             addAll(modifiers(function, FUNCTION_MODIFIERS))
-            addAll(bounds())
+            addAll(bounds(function))
         }
         builder.node(CodeKind.FUNCTION, label.joinToString(" "), function, resultType) {
             function.receiverTypeReference?.let { bindReceiver(function, it, with(session) { it.type }) }
             function.valueParameters.forEach { bind(it, modifiers(it, PARAMETER_MODIFIERS).joinToString(" ")) }
-            body(isUnit = with(session) { resultType.isUnitType })
+            body(function.bodyExpression, isUnit = with(session) { resultType.isUnitType })
         }
     }
 
@@ -83,16 +106,17 @@ internal class FunctionReader(val session: KaSession, val builder: CodeBuilder, 
         known.filter { declaration.hasModifier(it) }.map { it.value }
 
     /** What each type parameter has to be, `<>` when it can be any type. */
-    private fun bounds(): List<String> = with(session) {
+    private fun bounds(function: KtNamedFunction): List<String> = with(session) {
         function.symbol.typeParameters.map { parameter ->
             val reified = "reified ".takeIf { parameter.isReified }.orEmpty()
             "<$reified${builder.normalized(boundsOf(parameter))}>"
         }
     }
 
-    private fun body(isUnit: Boolean) {
-        val body = function.bodyExpression ?: return
+    fun body(body: KtExpression?, isUnit: Boolean) {
         when {
+            body == null -> Unit
+
             body is KtBlockExpression -> body.statements.forEach { read(it) }
 
             isUnit -> read(body)
@@ -115,6 +139,26 @@ internal class FunctionReader(val session: KaSession, val builder: CodeBuilder, 
     fun node(kind: CodeKind, label: String, element: PsiElement, children: List<PsiElement?> = emptyList()) =
         builder.node(kind, label, element, builder.typeOf(element)) { readAll(children) }
 }
+
+/** A property is a function without parameters: a lone getter is its body, or else it returns its first value. */
+private fun FunctionReader.property(property: KtProperty) {
+    val type = with(session) { property.symbol.returnType }
+    val value = property.delegateExpression ?: property.initializer
+    builder.node(CodeKind.FUNCTION, "", property, type) {
+        property.receiverTypeReference?.let { bindReceiver(property, it, with(session) { it.type }) }
+        value?.let { body(it, isUnit = property.delegate != null) }
+        if (value == null && property.setter == null) {
+            body(property.getter?.bodyExpression, isUnit = false)
+        } else {
+            property.accessors.forEach { accessor(it) }
+        }
+    }
+}
+
+private fun FunctionReader.initializer(initializer: KtAnonymousInitializer) =
+    builder.node(CodeKind.FUNCTION, "", initializer, with(session) { builtinTypes.unit }) {
+        body(initializer.body, isUnit = true)
+    }
 
 /** Code that means what it holds. Each of these functions tells whether the element was one of its kind. */
 private fun FunctionReader.wrapper(element: PsiElement): Boolean {

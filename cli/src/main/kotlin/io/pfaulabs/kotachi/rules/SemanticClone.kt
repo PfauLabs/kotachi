@@ -19,8 +19,8 @@ internal object SemanticClone : Rule {
     )
 
     /** Shorter functions coincide by chance, or cost less than sharing them. */
-    private const val MIN_SIZE = 11
-    private const val MIN_LOGIC = 4
+    private const val MIN_SIZE = 7
+    private const val MIN_LOGIC = 3
 
     /** Longer ones do not coincide, even when they only put values together. */
     private const val LONG_SIZE = 16

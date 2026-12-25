@@ -100,7 +100,7 @@ internal class Modules(private val program: Program) {
 
     /** The modules whose declarations and classes the function uses. */
     private fun usedUnits(tree: Tree): Set<String> {
-        val names = tree.nodes.filter { it.kind != CodeKind.LITERAL }.map { it.name }.distinct()
+        val names = tree.ownLabels.filter { CodeKind.of(it) != CodeKind.LITERAL }
         val types = tree.nodes.mapNotNull { if (it.kind == CodeKind.TYPE) it.name else it.type }.distinct()
         return names.flatMap { name -> UNIT_ID.findAll(name).map { it.groupValues[1] } }.filter { it in program.units }
             .plus(types.flatMap { type -> CLASS_NAME.findAll(type).mapNotNull { unitsByClass[it.value] } })
@@ -121,10 +121,17 @@ internal class Modules(private val program: Program) {
 
 /** The functions of a program that may share code, and where the shared code could go. */
 internal class SharedCode(private val program: Program) {
-    /** Functions that people maintain and that run, in the order of the source. */
+    /** Code that people maintain and that runs: functions, properties and what classes do in `init`. */
     val trees: List<Tree> = program.decls.values.filter { isCandidate(it) }
         .mapNotNull { decl -> decl.code?.let { Tree(decl, it, owner(decl)) } }
         .sorted()
+
+    private val functions: List<Tree> get() = trees.filter { it.decl.kind == DeclKind.FUN }
+
+    /** Files with a deprecated declaration: in another module they keep an old API as it was. */
+    private val deprecatedFiles: Set<String> by lazy {
+        program.decls.values.filter { it.isDeprecated }.mapTo(TreeSet()) { it.pos.file }
+    }
 
     private fun owner(decl: Decl): Owner? {
         (val key, val kind, val flags, val supertypes) = program.parentOf(decl) ?: return null
@@ -136,29 +143,20 @@ internal class SharedCode(private val program: Program) {
     /** As far as kotachi knows: a library type may be a class. */
     private fun isInterface(type: String): Boolean = program.decls[type]?.kind == DeclKind.INTERFACE
 
-    private fun isCandidate(decl: Decl): Boolean = decl.kind == DeclKind.FUN &&
-        decl.flags.none { it in APART } &&
+    private fun isCandidate(decl: Decl): Boolean = decl.flags.none { it in APART } &&
         !decl.isDeprecated &&
         !(decl.name in BOILERPLATE && "override" in decl.flags) &&
         program.isProduction(decl) &&
         decl.key in program.productionLive
 
-    /** Copies: groups of functions with the same signature and body, those that call copies of each other included. */
-    fun copies(isCopy: (Tree) -> Boolean): List<List<Tree>> {
-        var names = emptyMap<String, String>()
-        while (true) {
-            val known = names
-            val groups = trees.filter(isCopy)
-                .groupByTo(TreeMap()) { tree -> tree.root.identity { known[it] ?: it } }
-                .values.filter { it.size > 1 }
-            // A call of an `open` copy may run another body.
-            names = groups.map { group -> group.filter { it.decl.modality == "final" } }.filter { it.isNotEmpty() }
-                .flatMap { group -> group.map { it.decl.key to group.first().decl.key } }.toMap(TreeMap())
-            if (names == known) {
-                return groups
-            }
-        }
+    /** The [trees] in which a call of a copy of a function is a call of that function. */
+    val withoutCopies: List<Tree> by lazy {
+        val copies = copiesOf(functions.filter { it.root.logic > 0 }).second
+        trees.map { tree -> tree.decl.code?.let { Tree(tree.decl, it, tree.owner, copies) } ?: tree }
     }
+
+    /** Copies: groups of functions with the same signature and body, those that call copies of each other included. */
+    fun copies(isCopy: (Tree) -> Boolean): List<List<Tree>> = copiesOf(functions.filter(isCopy)).first
 
     /** One function can serve all of [trees] and there is a place for it. */
     fun canShare(trees: List<Tree>): Boolean {
@@ -170,7 +168,8 @@ internal class SharedCode(private val program: Program) {
 
     /** Variants of one function (`java16`, a target), or what an old API was when it froze. */
     private fun isKeptApart(a: Decl, b: Decl): Boolean = a.fqName == b.fqName ||
-        (program.ancestors(a) + program.ancestors(b)).any { it.isDeprecated }
+        (program.ancestors(a) + program.ancestors(b)).any { it.isDeprecated } ||
+        (a.name == b.name && listOf(a, b).any { it.pos.file in deprecatedFiles })
 
     /** Where code that all of [trees] can call would go, in words, or null when there is no such place. */
     fun home(trees: List<Tree>): String? {
@@ -213,9 +212,27 @@ internal class SharedCode(private val program: Program) {
         .firstOrNull { it.kind == DeclKind.CLASS }
 }
 
-/** The classes around the function's own whose instance it uses. */
-private fun Tree.outerClasses(): Set<String> =
-    nodes.filter { it.kind == CodeKind.THIS && it.name != owner?.key }.mapTo(TreeSet()) { it.name }
+/** The groups of copies among [functions], and the first function of its group by each other's key. */
+private fun copiesOf(functions: List<Tree>): Pair<List<List<Tree>>, Map<String, String>> {
+    var names = emptyMap<String, String>()
+    while (true) {
+        val known = names
+        val groups = functions.groupByTo(TreeMap()) { tree -> tree.root.identity { known[it] ?: it } }
+            .values.filter { it.size > 1 }
+        // A call of an `open` copy may run another body.
+        names = groups.map { group -> group.filter { it.decl.modality == "final" } }.filter { it.isNotEmpty() }
+            .flatMap { group -> group.map { it.decl.key to group.first().decl.key } }.toMap(TreeMap())
+        if (names == known) {
+            return groups to names
+        }
+    }
+}
+
+/** The classes around the function's own whose instance it uses; the instance of a class has its companion too. */
+private fun Tree.outerClasses(): Set<String> {
+    val names = nodes.filter { it.kind == CodeKind.THIS && it.name != owner?.key }.mapTo(TreeSet()) { it.name }
+    return names.filterTo(TreeSet()) { it.removeSuffix(".Companion") == it || it.removeSuffix(".Companion") !in names }
+}
 
 /** `v1.parse` and `v2.parse`: each version of a format has to stay as it is. */
 private fun areVersions(a: Decl, b: Decl): Boolean {

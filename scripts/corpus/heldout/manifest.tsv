@@ -35,3 +35,30 @@ askimo	https://github.com/askimo-ai/askimo	cf552884f79488c99e750457f70bdae269bfc
 lissen-android	https://github.com/GrakovNe/lissen-android	03839204d095a6db995c54aba151bbb92dc68f43	no	its Gradle build fails
 pennywiseai-tracker	https://github.com/sarim2000/pennywiseai-tracker	7e41ceb08510534412fdfd0d755b160dda06bf4f	yes	for `semantic-clone` and `repeated-logic` only
 SpamBlocker	https://github.com/aj3423/SpamBlocker	ab4410de068fdffb8b3b10aba47079d11069357e	yes	for `semantic-clone` and `repeated-logic` only
+BotCommands	https://github.com/freya022/BotCommands	009aa22a422d37d8be310f0c8f56bdfdd1e87008	yes	round 1 for the duplicate rules of 0.14
+CoSky	https://github.com/Ahoo-Wang/CoSky	a981d3ceac5fd4e5102e2ae17c75aa47bf7464b6	no	kotachi cannot analyze its build
+LilyBot	https://github.com/HyacinthBots/LilyBot	68ff26f1d934856fb5ac73c736a10a4a5c2da92a	no	kotachi cannot analyze its build
+NOIR	https://github.com/Verlintas/NOIR	0651a5408fe23f4920b58927ef7e7bcc75ab68ca	yes	round 1 for the duplicate rules of 0.14
+Vericore	https://github.com/sonii-shivansh/Vericore	da3514f90b9053d19b1a002872460a586e459a75	yes	round 1 for the duplicate rules of 0.14
+cohort	https://github.com/sksamuel/cohort	3f2c374d9b501aa6176ef754732f699eae4905e4	yes	round 1 for the duplicate rules of 0.14
+datagsm-server	https://github.com/themoment-team/datagsm-server	f61c9bf859b9882752120c908acc0e3ee5eb43cd	yes	round 1 for the duplicate rules of 0.14
+delta-coverage-plugin	https://github.com/gw-kit/delta-coverage-plugin	cea1cc8f56ee4677dcb2d353edc6d16f65943887	yes	round 1 for the duplicate rules of 0.14
+droid-mcp	https://github.com/stixez/droid-mcp	299be142b6f2a1b470b086cc426808e91bfddce5	yes	round 1 for the duplicate rules of 0.14
+ixion	https://github.com/ixionlang/ixion	ab76985b395b06348ad33971a4f516a8873385d1	yes	round 1 for the duplicate rules of 0.14
+kirc	https://github.com/cmdjulian/kirc	8ad1148afa2a2df73f8c50a6b7c44e16f008acf4	no	kotachi cannot analyze its build
+shadow	https://github.com/GradleUp/shadow	d3a1c3fbbef414654a1bfe9ae27d00b590398fb8	yes	round 1 for the duplicate rules of 0.14
+DiscordKt	https://github.com/DiscordKt/DiscordKt	146fc0df55a5399f6f8041fac9422460639a1749	yes	round 2 for the duplicate rules of 0.14
+Ksoup	https://github.com/MohamedRejeb/Ksoup	ad2a210bcf1c4240a3ba37606ea09ac6f52133e0	no	kotachi cannot analyze its build
+Ktorfit	https://github.com/Foso/Ktorfit	0e43b51aeac92f67de860b2f6064c866b847802f	yes	round 2 for the duplicate rules of 0.14
+TibiaWikiApi	https://github.com/benjaminkomen/TibiaWikiApi	68375e62d6000e6e11c2c4d96f1ef6b0ae2b14d5	no	kotachi cannot analyze its build
+anthropic-sdk-kotlin	https://github.com/xemantic/anthropic-sdk-kotlin	e892db5d2fcf62163c3fd7d391233dd77909df11	no	kotachi cannot analyze its build
+extra-ktor-plugins	https://github.com/Flaxoos/extra-ktor-plugins	a6867f1d8b8a4906093efa5b74b70300b6bc4b87	yes	round 2 for the duplicate rules of 0.14
+gradle-maven-publish-plugin	https://github.com/vanniktech/gradle-maven-publish-plugin	e942de4897f93fcf3667694c2c7fee6e53c12bf1	yes	round 2 for the duplicate rules of 0.14
+jadx-headless-mcp	https://github.com/1013503897/jadx-headless-mcp	116414a6368b5b129cdf7ed6d9556d9ce299c14a	yes	round 2 for the duplicate rules of 0.14
+kotbot	https://github.com/Heapy/kotbot	3a02a0ea1347661be8981d4ad7041caef22eb8e2	no	kotachi cannot analyze its build
+ktkit	https://github.com/smyrgeorge/ktkit	2904564983db952d4919edcff399fb98e037fd6f	yes	round 2 for the duplicate rules of 0.14
+logback-access-spring-boot-starter	https://github.com/akkinoc/logback-access-spring-boot-starter	dfa01b8f65bee0c94a3ac2b1a076edf4b39ae04c	yes	round 2 for the duplicate rules of 0.14
+lua-parser	https://github.com/dingyi222666/lua-parser	49faae5c1762ee1a8603c32c2ea5271e112188cd	no	kotachi cannot analyze its build
+schema-registry-plugin	https://github.com/ImFlog/schema-registry-plugin	bba2155ea7c4a530c4ef5ddbc6ef4b0df5e1bea0	yes	round 2 for the duplicate rules of 0.14
+spigradle	https://github.com/typst-io/spigradle	ed31db4ad03ed0b9c3bcdeb4234b50a298a14a91	yes	round 2 for the duplicate rules of 0.14
+spring-cloud-kotlin	https://github.com/livk-cloud/spring-cloud-kotlin	6967573267a52f54a596376ef1c0640cea7b8de6	no	kotachi cannot analyze its build

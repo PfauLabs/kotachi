@@ -17,29 +17,32 @@ internal class Repeat(
 /** The first place in [host] with the body of [helper], with any code where the helper uses a parameter. */
 internal fun findRepeat(host: Tree, helper: Tree): Repeat? {
     val last = helper.statements.lastOrNull()
-    // Its calls of itself are other calls in the host, and the host's types may not be what the bounds ask for.
-    // The compiler has to accept the host's types for those of the helper.
-    val isReified = "reified" in helper.typeParameters && host.typeParameters.isNotEmpty()
-    val isFree = !isReified && helper.typeParameters.replace(FREE, "").isEmpty()
-    val isBound = !isFree && helper.typeParameters != host.typeParameters
-    val isTied = helper.callsSuper || isBound || helper.nodes.any { it.isRecursion }
-    if (last == null || isTied) {
+    val result = if (last?.kind == CodeKind.RETURN) last.kids.singleOrNull() else null
+    val isComplete = result != null || helper.root.type == "kotlin.Unit"
+    if (last == null || !isComplete || !canAccept(host, helper)) {
         return null
     }
 
-    val result = if (last.kind == CodeKind.RETURN) last.kids.singleOrNull() else null
-    if (result == null && helper.root.type != "kotlin.Unit") {
-        return null
-    }
-
-    val body = helper.statements.dropLast(1) + (result ?: last)
-    val places = if (body.size == 1) expressions(host, body.single()) else sequences(host, body, result != null)
+    // `return x` after the statements that made `x`: the host goes on with an `x` of its own.
+    val made = result?.local?.takeIf { result.kind == CodeKind.LOCAL && helper.isBoundIn(it, 0..<last.index) }
+    val givesValue = result != null && made == null
+    val body = helper.statements.dropLast(1) + listOfNotNull((result ?: last).takeIf { made == null })
+    val places = if (body.size == 1) expressions(host, body.single()) else sequences(host, body, givesValue)
     // An early `return` of the helper can only stand for one of the host.
     val canLeave = body.any { it.jumpsOut() }
     return places.firstNotNullOfOrNull { code ->
         val match = Match(host, helper, code.place)
-        match.takeIf { !canLeave || endsAlike(code.place, helper) }?.of(code.nodes.zip(body), result != null)
+        match.takeIf { !canLeave || endsAlike(code.place, helper) }?.of(code.nodes.zip(body), givesValue, made)
     }
+}
+
+/** The compiler accepts the host's types for those of the helper. */
+private fun canAccept(host: Tree, helper: Tree): Boolean {
+    // Its calls of itself are other calls in the host, and the host's types may not be what the bounds ask for.
+    val isReified = "reified" in helper.typeParameters && host.typeParameters.isNotEmpty()
+    val isFree = !isReified && helper.typeParameters.replace(FREE, "").isEmpty()
+    val isBound = !isFree && helper.typeParameters != host.typeParameters
+    return !isBound && !helper.nodes.isTied()
 }
 
 /** Code of a host that may stand for the body of a helper. */
@@ -85,12 +88,13 @@ private class Match(private val host: Tree, private val helper: Tree, private va
     /** Locals of the helper by those of the host. */
     private val locals = TreeMap<Int, Int>()
 
-    fun of(pairs: List<Pair<Node, Node>>, givesValue: Boolean): Repeat? {
+    /** [made] is the local of the helper that it returns, when the host has the statements and no `return`. */
+    fun of(pairs: List<Pair<Node, Node>>, givesValue: Boolean, made: Int?): Repeat? {
         val isAlike = pairs.all { [at, own] -> matches(at, own) } &&
             (if (givesValue) isResultOf(helper.root.type, pairs.last().first.type, types) else !givesValue(place))
         val isComplete = helper.params.all { it.local in given || it.kids.isNotEmpty() }
         val isCallable = isAlike && isComplete && passesInOrder() && runsInContext()
-        val arguments = if (isCallable && !isUsedAfter(givesValue) && !narrows(place)) arguments() else null
+        val arguments = if (isCallable && !isUsedAfter(givesValue, made) && !narrows(place)) arguments() else null
         if (arguments == null) {
             return null
         }
@@ -177,10 +181,11 @@ private class Match(private val host: Tree, private val helper: Tree, private va
     }
 
     /** The host needs a local of the repeated code later. */
-    private fun isUsedAfter(givesValue: Boolean): Boolean {
+    private fun isUsedAfter(givesValue: Boolean, made: Int?): Boolean {
         val end = if (givesValue && place.last.kind == CodeKind.LET) place.last.index else place.end
         return place.after.any { node ->
-            node.kind == CodeKind.LOCAL && host.isBoundIn(node.local, place.first.index..<end)
+            node.kind == CodeKind.LOCAL && host.isBoundIn(node.local, place.first.index..<end) &&
+                (made == null || locals[node.local] != made)
         }
     }
 

@@ -109,6 +109,9 @@ private const val INIT_SCRIPT_NAME = "kotachi-model.init.gradle"
 private const val INIT_SCRIPT_RESOURCE = "/io/pfaulabs/kotachi/$INIT_SCRIPT_NAME"
 private val json = Json { ignoreUnknownKeys = false }
 
+/** Source sets of tests whose names do not say `test`. */
+private val TEST_SOURCE_SETS = setOf("integration", "functional", "acceptance", "e2e", "it")
+
 /**
  * Runs the project's own Gradle with kotachi's init script and reads back the model it
  * writes. kotachi writes nothing into the project: the init script and the model live in a
@@ -285,7 +288,7 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
             id = id,
             projectPath = project.projectPath,
             sourceSet = raw.sourceSet,
-            isTest = raw.sourceSet.contains("test", ignoreCase = true),
+            isTest = raw.sourceSet.contains("test", ignoreCase = true) || raw.sourceSet in TEST_SOURCE_SETS,
             isLibrary = raw.isLibrary,
             kotlinRoots = kotlinRoots,
             javaRoots = relPaths(root, raw.javaDirs).filter { it !in kotlinRootSet },

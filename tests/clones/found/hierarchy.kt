@@ -16,6 +16,7 @@ class Indents : Rule() {
 
     override fun check(text: String): String {
         config = text.trim().lowercase().replace(" ", "-").padStart(8)
+        if (config.isBlank()) return "none"
         return config.uppercase().padEnd(12) + config.length
     }
 }
@@ -25,6 +26,7 @@ class Braces : Rule() {
 
     override fun check(text: String): String {
         config = text.trim().lowercase().replace(" ", "-").padStart(8)
+        if (config.isBlank()) return "none"
         return config.uppercase().padEnd(12) + config.length
     }
 }

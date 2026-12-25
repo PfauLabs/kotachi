@@ -90,7 +90,7 @@ Supports `--profile`, `--only`, `--ignore`, `--exclude`, `--format` (`text`, `js
 
 ## Measured on 402K lines of Kotlin
 
-Evaluated across **21 pinned open-source Kotlin + Gradle repositories** (**402 KLOC** of production Kotlin, **807 hand-labeled findings** in [`scripts/corpus/`](scripts/corpus/)). Across the `slop` profile, agent-written repositories average **2.04 findings/KLOC** versus **0.91** for reference apps and **0.50** for reference libraries, with **91%–100% hand-labeled precision**. Total wall time across all 21 builds: **495s** on Apple M5 Pro (including Gradle model loading).
+Evaluated across **21 pinned open-source Kotlin + Gradle repositories** (**402 KLOC** of production Kotlin, **930 hand-labeled findings** in [`scripts/corpus/`](scripts/corpus/)). Across the `slop` profile, agent-written repositories average **2.08 findings/KLOC** versus **0.91** for reference apps and **0.51** for reference libraries, with **91%–100% hand-labeled precision**. Total wall time across all 21 builds: **495s** on Apple M5 Pro (including Gradle model loading), measured with 0.13.0; since then `repeated-logic` compares more, which takes 15–20% longer.
 
 <p align="center">
   <picture>
@@ -104,27 +104,27 @@ Evaluated across **21 pinned open-source Kotlin + Gradle repositories** (**402 K
 
 | Repository | Kind | Prod KLOC | `slop` | All | `slop`/KLOC | Wall time |
 |---|---|---:|---:|---:|---:|---:|
-| [`JetBrains/Exposed`](https://github.com/JetBrains/Exposed) | reference library | 54.9 | 22 | 75 | 0.40 | 51.8s |
-| [`sksamuel/hoplite`](https://github.com/sksamuel/hoplite) | reference library | 9.8 | 4 | 19 | 0.41 | 20.4s |
-| [`kora-projects/kora`](https://github.com/kora-projects/kora) | reference library | 27.7 | 12 | 65 | 0.43 | 44.1s |
+| [`JetBrains/Exposed`](https://github.com/JetBrains/Exposed) | reference library | 54.9 | 22 | 80 | 0.40 | 51.8s |
+| [`sksamuel/hoplite`](https://github.com/sksamuel/hoplite) | reference library | 9.8 | 4 | 24 | 0.41 | 20.4s |
 | [`square/kotlinpoet`](https://github.com/square/kotlinpoet) | reference library | 4.4 | 2 | 4 | 0.45 | 10.3s |
-| [`pinterest/ktlint`](https://github.com/pinterest/ktlint) | reference library | 28.2 | 18 | 37 | 0.64 | 25.0s |
-| [`square/moshi`](https://github.com/square/moshi) | reference library | 12.1 | 10 | 17 | 0.83 | 16.5s |
-| [`facebook/ktfmt`](https://github.com/facebook/ktfmt) | reference app | 12.4 | 7 | 16 | 0.56 | 11.5s |
-| [`fwcd/kotlin-language-server`](https://github.com/fwcd/kotlin-language-server) | reference app | 7.6 | 7 | 12 | 0.92 | 14.7s |
+| [`kora-projects/kora`](https://github.com/kora-projects/kora) | reference library | 27.7 | 13 | 83 | 0.47 | 44.1s |
+| [`pinterest/ktlint`](https://github.com/pinterest/ktlint) | reference library | 28.2 | 19 | 44 | 0.67 | 25.0s |
+| [`square/moshi`](https://github.com/square/moshi) | reference library | 12.1 | 10 | 23 | 0.83 | 16.5s |
+| [`facebook/ktfmt`](https://github.com/facebook/ktfmt) | reference app | 12.4 | 7 | 21 | 0.56 | 11.5s |
+| [`fwcd/kotlin-language-server`](https://github.com/fwcd/kotlin-language-server) | reference app | 7.6 | 7 | 15 | 0.92 | 14.7s |
 | [`android/nowinandroid`](https://github.com/android/nowinandroid) | reference app | 15.1 | 17 | 22 | 1.13 | 25.2s |
 | [`spring-petclinic/spring-petclinic-kotlin`](https://github.com/spring-petclinic/spring-petclinic-kotlin) | reference app | 1.1 | 2 | 2 | 1.82 | 6.2s |
 | [`lspahija/kotlin-agent-guardrails`](https://github.com/lspahija/kotlin-agent-guardrails) | agent-written | 0.9 | 0 | 2 | 0.00 | 7.0s |
-| [`rawo/ktson`](https://github.com/rawo/ktson) | agent-written | 4.5 | 2 | 6 | 0.44 | 16.1s |
-| [`androidbroadcast/Koin-Detekt`](https://github.com/androidbroadcast/Koin-Detekt) | agent-written | 5.2 | 3 | 4 | 0.58 | 12.2s |
-| [`NosFabrica/vespa-eventstore`](https://github.com/NosFabrica/vespa-eventstore) | agent-written | 49.3 | 52 | 121 | 1.05 | 53.2s |
-| [`getdictus/dictus-android`](https://github.com/getdictus/dictus-android) | agent-written | 46.1 | 73 | 122 | 1.58 | 40.9s |
+| [`rawo/ktson`](https://github.com/rawo/ktson) | agent-written | 4.5 | 2 | 10 | 0.44 | 16.1s |
+| [`androidbroadcast/Koin-Detekt`](https://github.com/androidbroadcast/Koin-Detekt) | agent-written | 5.2 | 3 | 14 | 0.58 | 12.2s |
+| [`NosFabrica/vespa-eventstore`](https://github.com/NosFabrica/vespa-eventstore) | agent-written | 49.3 | 54 | 131 | 1.10 | 53.2s |
+| [`getdictus/dictus-android`](https://github.com/getdictus/dictus-android) | agent-written | 46.1 | 73 | 129 | 1.58 | 40.9s |
 | [`3x3xX3N0N/castellan`](https://github.com/3x3xX3N0N/castellan) | agent-written | 3.7 | 9 | 12 | 2.43 | 8.0s |
-| [`AieatAssam/android-network-tools`](https://github.com/AieatAssam/android-network-tools) | agent-written | 64.1 | 165 | 245 | 2.57 | 67.2s |
-| [`adobe/ClawDEA`](https://github.com/adobe/ClawDEA) | agent-written | 45.6 | 127 | 245 | 2.79 | 26.3s |
-| [`shubhamjaggi/gentepede-mcp`](https://github.com/shubhamjaggi/gentepede-mcp) | agent-written | 2.4 | 9 | 13 | 3.75 | 7.9s |
+| [`AieatAssam/android-network-tools`](https://github.com/AieatAssam/android-network-tools) | agent-written | 64.1 | 167 | 267 | 2.61 | 67.2s |
+| [`adobe/ClawDEA`](https://github.com/adobe/ClawDEA) | agent-written | 45.6 | 129 | 273 | 2.83 | 26.3s |
+| [`shubhamjaggi/gentepede-mcp`](https://github.com/shubhamjaggi/gentepede-mcp) | agent-written | 2.4 | 9 | 15 | 3.75 | 7.9s |
 | [`DolphinsAreWeird/athena-mcp-kt`](https://github.com/DolphinsAreWeird/athena-mcp-kt) | agent-written | 1.3 | 5 | 10 | 3.85 | 6.5s |
-| [`inu-appcenter/ultimate-sugang-server`](https://github.com/inu-appcenter/ultimate-sugang-server) | agent-written | 5.7 | 22 | 25 | 3.86 | 24.4s |
+| [`inu-appcenter/ultimate-sugang-server`](https://github.com/inu-appcenter/ultimate-sugang-server) | agent-written | 5.7 | 24 | 27 | 4.21 | 24.4s |
 
 *One additional manifest repo (`splice`) is excluded because its Gradle wrapper runs only through `bun`. Reproduce with `python3 scripts/corpus/run.py`.*
 
@@ -133,7 +133,7 @@ Hand-labeled precision ([`precision.md`](scripts/corpus/results/precision.md), 9
 | Rule | Profile | TP | FP | Precision | 95% CI | Repos |
 |---|---|---:|---:|---:|---|---:|
 | `unwired-code` | `slop` | 204 | 0 | **1.00** | `[0.98, 1.00]` | 16 |
-| `semantic-clone` | `slop` | 65 | 1 | **0.98** | `[0.92, 1.00]` | 9 |
+| `semantic-clone` | `slop` | 75 | 1 | **0.99** | `[0.93, 1.00]` | 10 |
 | `unproduced-variant` | `slop` | 31 | 0 | **1.00** | `[0.89, 1.00]` | 5 |
 | `constant-parameter` | `slop` | 21 | 0 | **1.00** | `[0.85, 1.00]` | 10 |
 | `overwide-contract` | `slop` | 32 | 1 | **0.97** | `[0.85, 0.99]` | 12 |
@@ -146,17 +146,17 @@ Hand-labeled precision ([`precision.md`](scripts/corpus/results/precision.md), 9
 | `unused-contract-member` | `experimental` | 16 | 0 | **1.00** | `[0.81, 1.00]` | 6 |
 | `test-without-subject` | `experimental` | 3 | 0 | **1.00** | `[0.44, 1.00]` | 1 |
 | `skipped-test` | `experimental` | 1 | 0 | **1.00** | `[0.21, 1.00]` | 1 |
-| `repeated-logic` | `experimental` | 204 | 19 | **0.91** | `[0.87, 0.94]` | 16 |
+| `repeated-logic` | `experimental` | 320 | 23 | **0.93** | `[0.90, 0.95]` | 17 |
 | `time-in-test` | `experimental` | 33 | 19 | **0.63** | `[0.50, 0.75]` | 7 |
 
-The corpus above is also where the rules were tuned. As a check, a frozen build ran on 23 repositories it had never seen ([`heldout/`](scripts/corpus/heldout/): pinned commits, every label with its reason). Separate agents labeled each finding of the seven new rules, trying to refute it. The false positives had a few shared causes, which are fixed; the numbers after the fixes come from the same repositories and are therefore optimistic. The last column, which counts the frozen build, decides whether a rule may enter `slop`; `unread-property` stays `experimental` until it is checked on another unseen set. `semantic-clone` was rewritten and `repeated-logic` added later, and both were checked the same way: a frozen build ran on 11 repositories that nobody had used to tune them, and separate agents labeled its 304 findings. Three of the repositories have 240 of them, and several findings can be about one copied piece.
+The corpus above is also where the rules were tuned. As a check, frozen builds ran on 39 repositories they had never seen ([`heldout/`](scripts/corpus/heldout/): pinned commits, every label with its reason). Separate agents labeled each finding of the seven new rules, trying to refute it. The false positives had a few shared causes, which are fixed; the numbers after the fixes come from the same repositories and are therefore optimistic. The last column, which counts the frozen build, decides whether a rule may enter `slop`; `unread-property` stays `experimental` until it is checked on another unseen set. `semantic-clone` was rewritten and `repeated-logic` added later, and both were checked the same way: a frozen build ran on 11 repositories that nobody had used to tune them, and separate agents labeled its 304 findings. When `repeated-logic` learned to find more, two more rounds followed: 8 repositories with 200 findings (0.84 for `repeated-logic`, whose causes were fixed) and then 8 others with 36 (0.86). In 15 of these 16, agents that did not know the findings also listed 204 duplicates by reading the code: kotachi reports 84 of them, up to 7 in 10 in applications and 1 or 2 in 10 in small libraries. Several findings can be about one copied piece.
 
 | Rule | TP | FP | Precision on unseen code | 95% CI | After the fixes | Unseen and tuned together |
 |---|---:|---:|---:|---|---:|---:|
 | `unread-property` | 171 | 49 | **0.78** | `[0.72, 0.83]` | 0.98 (188/191) | 0.85 (269/318) |
-| `repeated-logic` | 255 | 14 | **0.95** | `[0.91, 0.97]` | 0.95 (255/269) | 0.93 (459/492) |
+| `repeated-logic` | 426 | 46 | **0.90** | `[0.87, 0.93]` | 0.93 (392/420) | 0.92 (746/815) |
 | `constant-parameter` | 30 | 1 | **0.97** | `[0.84, 0.99]` | 1.00 (31/31) | 0.98 (51/52) |
-| `semantic-clone` | 35 | 0 | **1.00** | `[0.90, 1.00]` | 1.00 (35/35) | 0.99 (100/101) |
+| `semantic-clone` | 68 | 0 | **1.00** | `[0.95, 1.00]` | 1.00 (67/67) | 0.99 (143/144) |
 | `unused-contract-member` | 15 | 0 | **1.00** | `[0.80, 1.00]` | 1.00 (16/16) | 1.00 (31/31) |
 | `unproduced-variant` | 12 | 1 | **0.92** | `[0.67, 0.99]` | 1.00 (14/14) | 0.98 (43/44) |
 | `test-without-subject` | 2 | 0 | **1.00** | `[0.34, 1.00]` | 1.00 (2/2) | 1.00 (5/5) |
@@ -247,7 +247,7 @@ All **20 rules** run by default. Rules graduate to the **`slop`** profile only a
 | Group | Rules (`architecture` &amp; `experimental`) |
 |---|---|
 | **Architecture** | [`package-cycle`](docs/rules/package-cycle.md) · [`long-file`](docs/rules/long-file.md) · [`wide-directory`](docs/rules/wide-directory.md) |
-| **Copied and changed code** | [`repeated-logic`](docs/rules/repeated-logic.md) *(93%)* |
+| **Copied and changed code** | [`repeated-logic`](docs/rules/repeated-logic.md) *(92%)* |
 | **Hollow layers &amp; stubs** | [`single-impl-abstraction`](docs/rules/single-impl-abstraction.md) *(100%)* · [`injected-methods`](docs/rules/injected-methods.md) · [`fake-implementation`](docs/rules/fake-implementation.md) *(100%)* |
 | **Dead state &amp; settings** | [`write-only-state`](docs/rules/write-only-state.md) *(autofix, 100%)* · [`inert-config-field`](docs/rules/inert-config-field.md) *(100%)* · [`unread-property`](docs/rules/unread-property.md) *(85%)* |
 | **Overwide interfaces** | [`unused-contract-member`](docs/rules/unused-contract-member.md) *(100%)* |

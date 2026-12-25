@@ -29,15 +29,18 @@ private val WEIGHTLESS = setOf(
     CodeKind.LAMBDA,
 )
 
+/** The sketch of a local without anything below it. */
+private val VALUE_SKETCH = mix(hashOf(CodeKind.LOCAL.id), 0)
+
 private val CONTEXTS = setOf("suspend", "composable")
 
 /** What copies tend to change. */
-private val VARYING = setOf(CodeKind.LITERAL, CodeKind.CONSTANT, CodeKind.TYPE)
+private val VARYING = setOf(CodeKind.LITERAL, CodeKind.CONSTANT, CodeKind.LOCAL, CodeKind.THIS)
 
 /** A part of a function; [end] is the number after its last descendant. */
 internal class Node(val tree: Tree, val index: Int, private val code: Code, val kids: List<Node>) {
     val end: Int = field(END)
-    val label: String = code.labels[field(LABEL)]
+    val label: String = tree.labels[field(LABEL)]
     val kind: CodeKind = CodeKind.of(label)
 
     /** The label without the kind: a key, a literal, an operator. */
@@ -73,15 +76,21 @@ internal class Node(val tree: Tree, val index: Int, private val code: Code, val 
         size = ownSize + kids.sumOf { it.size }
         logic = ownLogic + kids.sumOf { it.logic }
         outline = kids.fold(mix(hashOf(label), kids.size.toLong())) { hash, kid -> mix(hash, kid.outline) }
-        sketch = kids.fold(mix(hashOf(sketched()), kids.size.toLong())) { hash, kid -> mix(hash, kid.sketch) }
+        // `user.name` and `request.body.name` are both a value to pass.
+        val isAccess = kind == CodeKind.GET && kids.all { it.sketch == VALUE_SKETCH }
+        sketch = if (isAccess) {
+            VALUE_SKETCH
+        } else {
+            kids.fold(mix(hashOf(sketched()), kids.size.toLong())) { hash, kid -> mix(hash, kid.sketch) }
+        }
         kids.forEach { it.parent = this }
     }
 
     private fun field(field: Int): Int = code.nodes[index * Code.NODE_FIELDS + field]
 
     private fun sketched(): String = when {
-        kind in VARYING -> kind.id
-        kind == CodeKind.THIS -> CodeKind.LOCAL.id
+        kind in VARYING -> CodeKind.LOCAL.id
+        kind == CodeKind.TYPE -> kind.id
         '|' in label && EXT_PREFIX !in label -> kind.id
         else -> label
     }
@@ -105,7 +114,17 @@ internal class Node(val tree: Tree, val index: Int, private val code: Code, val 
 internal data class Owner(val key: String, val base: String?, val canExtend: Boolean)
 
 /** The [Code] of a function, ready to be compared. */
-internal class Tree(val decl: Decl, private val code: Code, val owner: Owner? = null) : Comparable<Tree> {
+internal class Tree(
+    val decl: Decl,
+    private val code: Code,
+    val owner: Owner? = null,
+    /** Another key for a function that is a copy of the one by that key. */
+    copies: Map<String, String> = emptyMap(),
+) : Comparable<Tree> {
+    /** What the source says, with the copies that it calls. */
+    val ownLabels: List<String> get() = code.labels
+    val labels: List<String> = code.labels.map { renamed(it, copies) }
+
     /** In the order of the source, parents first. */
     val nodes: List<Node> = read(code)
     val root: Node = nodes.first()
@@ -157,4 +176,12 @@ internal class Tree(val decl: Decl, private val code: Code, val owner: Owner? = 
     fun isChanging(local: Int): Boolean = local in changing
 
     override fun compareTo(other: Tree): Int = compareValuesBy(this, other, { it.decl.pos }, { it.decl.key })
+}
+
+/** The label of a call with the key of the function that the called one is a copy of. */
+private fun renamed(label: String, copies: Map<String, String>): String {
+    val start = "${CodeKind.CALL.id} "
+    val key = label.removePrefix(start).removePrefix("?.")
+    val known = if (label.startsWith(start)) copies[key] else null
+    return if (known == null) label else label.removeSuffix(key) + known
 }

@@ -46,10 +46,28 @@ internal class Locals {
         else -> Need.FUNCTION
     }
 
-    /** What code takes that only one copy has. */
-    fun needOfStep(x: Node?, y: Node?): Need {
-        val isFree = (x == null || canBePassed(x, bound.keys)) && (y == null || canBePassed(y, boundBack.keys))
-        return if (isFree) Need.STEP else Need.IMPOSSIBLE
+    /** Lambdas can hold statements that one copy has where the other has none or others. */
+    fun areFree(itemsX: List<Node>, itemsY: List<Node>): Boolean =
+        isFree(itemsX, bound.keys) && isFree(itemsY, boundBack.keys)
+
+    /** What the code of [outer] around [inner] takes, which only the first or the second copy has. */
+    fun needOfWrap(outer: Node, inner: Node, isFirst: Boolean): Need {
+        val around = outer.within.filter { it.index !in inner.range }
+        val used = around.filter { it.kind == CodeKind.LOCAL }.mapNotNull { it.local }.toSet()
+        val inside = if (isFirst) bound.keys else boundBack.keys
+        val isFree = used.count { it in inside && !outer.tree.isBoundIn(it, outer.range) } <= MAX_LAMBDA &&
+            !outer.isTarget && !outer.jumpsOut() && !around.isTied()
+        return if (isFree) Need.FUNCTION else Need.IMPOSSIBLE
+    }
+
+    private fun isFree(items: List<Node>, inner: Set<Int>): Boolean {
+        if (items.isEmpty()) {
+            return true
+        }
+
+        val place = Place(items.first(), items.last())
+        val used = place.nodes.filter { it.kind == CodeKind.LOCAL }.mapNotNull { it.local }.distinct()
+        return !place.nodes.isTied() && items.none { it.jumpsOut() } && used.count { it in inner } <= MAX_LAMBDA
     }
 
     private fun isValue(node: Node, inner: Set<Int>): Boolean = node.isFixed && node.outerLocals().none { it in inner }

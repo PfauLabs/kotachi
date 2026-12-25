@@ -10,6 +10,8 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaDeclarationSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaDestructuringDeclarationSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaScriptSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolModality
+import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolVisibility
 import org.jetbrains.kotlin.analysis.api.symbols.KaTypeParameterSymbol
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtBinaryExpression
@@ -111,3 +113,7 @@ internal fun KaSession.signatureOf(symbol: KaDeclarationSymbol): String = when (
     is KaScriptSymbol,
     -> ""
 }
+
+/** `allopen` opens the private members of a Spring class too, and nothing can override them. */
+internal val KaDeclarationSymbol.ownModality: KaSymbolModality
+    get() = if (visibility == KaSymbolVisibility.PRIVATE) KaSymbolModality.FINAL else modality

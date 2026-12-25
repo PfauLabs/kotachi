@@ -13,6 +13,7 @@ class Mails(private val sender: String) {
     fun next(limit: Int): String {
         val text = queue.firstOrNull() ?: return "no mail"
         queue.removeAt(0)
+        if (limit > text.length) return text.trim() + sender
         return sender.uppercase().padStart(10) + ":" + text.take(limit).reversed()
     }
 }
@@ -29,6 +30,7 @@ class Texts(private val sender: String) {
     fun next(limit: Int): String {
         val text = queue.firstOrNull() ?: return "no text"
         queue.removeAt(0)
+        if (limit > text.length) return text.trim() + sender
         return sender.uppercase().padStart(10) + ":" + text.take(limit).reversed()
     }
 }

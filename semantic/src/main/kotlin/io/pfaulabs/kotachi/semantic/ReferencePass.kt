@@ -238,10 +238,8 @@ internal class ReferencePass(
         } else {
             ParamInvokeTracker.collect(this, element, decl, frameBuilder, sourceIndex)
         }
-        val code = (element as? KtNamedFunction)
-            ?.takeIf { walker.unitById[decl.unit]?.isTest != true }
-            ?.takeIf { walker.fileFacts[decl.pos.file]?.isGenerated != true }
-            ?.let { codeReader.read(this, it, key) }
+        val isRead = walker.unitById[decl.unit]?.isTest != true && walker.fileFacts[decl.pos.file]?.isGenerated != true
+        val code = if (isRead) codeReader.read(this, element, key) else null
         val hasRelations = overrides.isNotEmpty() || supertypes.isNotEmpty() || delegate != null
         if (hasRelations || paramInvokeFrames.isNotEmpty() || code != null) {
             walker.decls[key] = decl.copy(

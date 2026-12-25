@@ -1,8 +1,11 @@
 package io.pfaulabs.kotachi.clones
 
 /** A value of [type] can go where a function takes [wanted], which may have type parameters of it: `List<$0>?`. */
-internal fun isPassedAs(type: String?, wanted: String?, given: MutableMap<String, String>): Boolean =
-    type == wanted || wanted == null || (type != null && isInstance(type, wanted.removeSuffix("?"), given))
+internal fun isPassedAs(type: String?, wanted: String?, given: MutableMap<String, String>): Boolean {
+    val [own, declared] = fromJava(type, wanted)
+    return own == declared || declared == null ||
+        (own != null && isInstance(own, declared.removeSuffix("?"), given))
+}
 
 /** What a function gives as [result] can be used where the code has a value of [type]. */
 internal fun isResultOf(result: String?, type: String?, given: MutableMap<String, String>): Boolean =
@@ -63,3 +66,15 @@ private fun endOfType(type: String, start: Int): Int {
 
 private val OPENING = setOf("<", "(")
 private val ARROWS = setOf("->", " ->")
+
+/** A `(Mutable)List` that Java gives is the `List` or the `MutableList` of the other copy. */
+internal fun fromJava(x: String?, y: String?): Pair<String?, String?> {
+    if (x == null || y == null || (JAVA_COLLECTION in x) == (JAVA_COLLECTION in y)) {
+        return x to y
+    }
+
+    val kind = if ("Mutable" in x.replace(JAVA_COLLECTION, "") + y.replace(JAVA_COLLECTION, "")) "Mutable" else ""
+    return x.replace(JAVA_COLLECTION, kind) to y.replace(JAVA_COLLECTION, kind)
+}
+
+private const val JAVA_COLLECTION = "(Mutable)"

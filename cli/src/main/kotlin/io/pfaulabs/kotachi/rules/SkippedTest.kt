@@ -26,14 +26,9 @@ internal object SkippedTest : Rule {
     private val KOTLIN_PACKAGES = Regex("""\bkotlin\.(collections\.)?(?=[A-Z])""")
 
     override fun check(program: Program): List<Finding> = program.decls.values.mapNotNull { decl ->
-        val reason = if (isJupiterTest(program, decl)) reasonSkipped(decl) else null
+        val reason = if (program.isTestFunction(decl, JUPITER_TESTS)) reasonSkipped(decl) else null
         reason?.let { finding(program, decl, it) }
     }
-
-    private fun isJupiterTest(program: Program, decl: Decl): Boolean = decl.kind == DeclKind.FUN &&
-        program.isTest(decl) &&
-        !program.isGenerated(decl) &&
-        decl.annotationUses.any { it.fqName in JUPITER_TESTS }
 
     private fun reasonSkipped(decl: Decl): String? = when {
         decl.isPrivate -> "it is private"
@@ -51,3 +46,9 @@ internal object SkippedTest : Rule {
         legitIf = "another engine runs it; then say so with `// kotachi-ignore[skipped-test]: <which engine>`",
     )
 }
+
+/** A function that a test framework runs for one of [annotations]. */
+internal fun Program.isTestFunction(decl: Decl, annotations: Set<String>): Boolean = decl.kind == DeclKind.FUN &&
+    isTest(decl) &&
+    !isGenerated(decl) &&
+    decl.annotationUses.any { it.fqName in annotations }

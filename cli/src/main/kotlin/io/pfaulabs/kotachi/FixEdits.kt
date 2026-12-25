@@ -351,25 +351,21 @@ internal fun followUp(warning: NullWarning, text: String): TextEdit? {
 /** `?: fallback`, the outer elvis in `[start, end)` and safe whitespace before it, to [end]. */
 private fun deleteElvis(file: String, text: String, lines: Lines, start: Int, end: Int): TextEdit? {
     val elvis = KotlinScan.findOuterElvis(text, start, end) ?: return null
-    var from = elvis
-    while (from > 0 && (text[from - 1] == ' ' || text[from - 1] == '\t')) {
-        from--
-    }
+    var from = beforeBlanks(text, elvis)
     while (from > 0 && text[from - 1] == '\n') {
         val prevLine = text.substring(lines.lineStart(from - 1), from - 1)
         if ("//" in prevLine) {
             break
         }
 
-        var back = from - 1
-        while (back > 0 && (text[back - 1] == ' ' || text[back - 1] == '\t')) {
-            back--
-        }
-        from = back
+        from = beforeBlanks(text, from - 1)
     }
 
     return TextEdit(file, from, end)
 }
+
+/** Where the spaces and tabs before [end] start. */
+private fun beforeBlanks(text: String, end: Int): Int = text.substring(0, end).trimEnd(' ', '\t').length
 
 /** The line of the import at [pos], when it holds that import alone. */
 private fun deleteImport(text: String, lines: Lines, pos: Pos): TextEdit? {

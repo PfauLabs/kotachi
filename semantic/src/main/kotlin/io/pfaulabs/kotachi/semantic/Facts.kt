@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * Bumped on every change to the shape or meaning of [ProgramFacts]. Facts with another
  * version are never read: they come from another kotachi and are treated as absent.
  */
-const val FACTS_FORMAT_VERSION = 31
+const val FACTS_FORMAT_VERSION = 33
 
 /** Prefix on [Ref.to], [Decl.overrides], [Decl.supertypes], and [Frame.callee] for targets outside the project. */
 const val EXT_PREFIX = "ext|"
@@ -218,7 +218,7 @@ data class Decl(
      * the parameter does not escape (no non-call references) and every invocation is inside at least one frame.
      */
     val paramInvokeFrames: Map<Int, List<List<Frame>>> = emptyMap(),
-    /** For a production function with a body of some length: what it does. */
+    /** For a production function or property with a body of some length: what it does; for a class, its `init`. */
     val code: Code? = null,
 )
 
@@ -564,7 +564,7 @@ private fun compareBoundMethodArg(a: BoundMethodArg, b: BoundMethodArg): Int {
 
 /** What a node of a [Code] does. */
 enum class CodeKind(val id: String) {
-    /** The function: its receiver and parameters as [BIND]s, then its statements. */
+    /** The function, property or `init`: its receiver and parameters as [BIND]s, then its statements. */
     FUNCTION("fun"),
 
     /** Statements. A block of one statement that binds nothing is that statement. */

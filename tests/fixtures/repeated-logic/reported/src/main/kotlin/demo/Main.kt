@@ -5,4 +5,5 @@ fun main() {
     println(path("My Files", slug("a b")))
     println(report(listOf("a;b"), "Title"))
     println(export(listOf("a;b")))
+    println(Mails("m").send(listOf("a")) + Pages("p").send(listOf("a")))
 }

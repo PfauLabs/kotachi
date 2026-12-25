@@ -6,6 +6,25 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `repeated-logic` finds more of the code that was copied and changed. It now also compares properties and `init` blocks,
+  finds a block that one function has twice, and lines up copies when one of them has a line in between, passes one more
+  argument, names its arguments or does one thing more with a value. A block may give back up to three values, or end the
+  function early with a constant. All the blocks that the same functions share are one finding, and so are three copies
+  of one function. On the corpus it reports 347 findings instead of 223, at a precision of 0.93 instead of 0.91.
+- `repeated-logic` leaves alone code that only lists constants, as a schema or a table of settings does, and pairs such as
+  `prevLeaf` and `nextLeaf`.
+- `semantic-clone` reports copies from 7 expressions on, down from 11: 76 on the corpus instead of 66.
+- Source sets named `integration`, `functional`, `acceptance`, `e2e` and `it` hold tests, for every rule.
+
+### Fixed
+
+- `private` members of classes that `allopen` or the Spring plugin opens count as final: nothing can override them.
+- `repeated-logic` sent code that uses the instance of an outer class to its companion.
+- Two findings about different blocks of the same functions could have one fingerprint, so a baseline hid both
+  (`FACTS_FORMAT_VERSION` bumped to 33).
+
 ## [0.13.0] - 2026-12-24
 
 ### Added

@@ -1,6 +1,0 @@
-The code after the block needs two of its values: no function gives both.
-
---- src/main/kotlin/demo/Tables.kt
-    return text.length
-+++
-    return text.length + size

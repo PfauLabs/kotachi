@@ -12,6 +12,7 @@ import org.jetbrains.kotlin.psi.KtBlockExpression
 import org.jetbrains.kotlin.psi.KtBreakExpression
 import org.jetbrains.kotlin.psi.KtConstantExpression
 import org.jetbrains.kotlin.psi.KtContinueExpression
+import org.jetbrains.kotlin.psi.KtDeclaration
 import org.jetbrains.kotlin.psi.KtDeclarationWithBody
 import org.jetbrains.kotlin.psi.KtDoWhileExpression
 import org.jetbrains.kotlin.psi.KtElement
@@ -23,7 +24,6 @@ import org.jetbrains.kotlin.psi.KtIfExpression
 import org.jetbrains.kotlin.psi.KtIsExpression
 import org.jetbrains.kotlin.psi.KtLabeledExpression
 import org.jetbrains.kotlin.psi.KtLoopExpression
-import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtPrefixExpression
 import org.jetbrains.kotlin.psi.KtReturnExpression
 import org.jetbrains.kotlin.psi.KtThrowExpression
@@ -114,11 +114,11 @@ private fun FunctionReader.loop(element: PsiElement): Boolean {
 /** How many lambdas a `return` leaves before the one it ends; null when it leaves the function. */
 private fun FunctionReader.depthOf(jump: KtReturnExpression): Int? {
     val target = with(session) { jump.getTargetLabel()?.mainReference?.resolveToSymbol()?.psi }
-    val around = functionsAround(jump, builder.function)
+    val around = functionsAround(jump, builder.owner)
     return around.indexOfFirst { it == target || (target == null && it !is KtFunctionLiteral) }.takeIf { it >= 0 }
 }
 
-private fun functionsAround(element: PsiElement, function: KtNamedFunction): List<PsiElement> =
+private fun functionsAround(element: PsiElement, function: KtDeclaration): List<PsiElement> =
     generateSequence(element.parent) { it.parent }.takeWhile { it != function }
         .filter { it is KtDeclarationWithBody }.toList()
 
