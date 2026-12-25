@@ -14,7 +14,7 @@ class DateReader : Reader() {
         if (text.isBlank()) {
             "none".padStart(8).uppercase()
         } else {
-            super.read(text.trim().lowercase().replace(" ", "-").replace("_", "-").take(40)).padEnd(4)
+            super.read(text.trim().uppercase().replace(" ", "-").replace("_", "-").take(40)).padEnd(4)
         }
 }
 
@@ -23,7 +23,7 @@ class DateWriter : Writer() {
         if (text.isBlank()) {
             "none".padStart(8).uppercase()
         } else {
-            super.read(text.trim().lowercase().replace(" ", "-").replace("_", "-").take(40)).padEnd(4)
+            super.read(text.trim().uppercase().replace(" ", "-").replace("_", "-").take(40)).padEnd(4)
         }
 }
 

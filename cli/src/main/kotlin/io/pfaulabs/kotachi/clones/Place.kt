@@ -10,9 +10,15 @@ internal data class Place(val first: Node, val last: Node) {
     val tree: Tree get() = first.tree
     val end: Int get() = last.end
     val pos: Pos get() = first.posTo(last)
+
     val nodes: List<Node> get() = tree.nodes.subList(first.index, end)
     val statements: List<Node>
         get() = first.parent?.kids.orEmpty().filter { it.index in first.index..last.index }
+
+    /** All that the function does, or the value that it returns. */
+    val isWhole: Boolean
+        get() = statements == tree.statements || tree.statements.singleOrNull()
+            ?.let { it.kind == CodeKind.RETURN && it.kids.singleOrNull() === first } == true
 
     /** The code of the function after the statements. */
     val after: List<Node> get() = tree.nodes.subList(end, tree.nodes.size)
@@ -32,8 +38,30 @@ internal fun canMove(place: Place, other: Place): Boolean {
     val endsBoth = listOf(place, other).all { it.last == it.tree.statements.last() } &&
         place.tree.root.type == other.tree.root.type
     val leaves = place.statements.any { it.jumpsOut() }
-    return !place.nodes.isTied() && (!leaves || endsBoth) && !narrows(place) && !sharesWithLater(place)
+    val canLeave = endsBoth || listOf(place, other).all { isGuard(it) }
+    // From another function too, a call of the one that has both places is that call.
+    val isTied = place.nodes.isTied(canRecur = place.tree === other.tree)
+    return !isTied && (!leaves || canLeave) && !narrows(place) && !sharesWithLater(place)
 }
+
+/**
+ * The statements leave the function only with one constant, as `if (!confirm()) return` does: a function for them can
+ * tell whether to go on, or give null for a value.
+ */
+internal fun isGuard(place: Place): Boolean {
+    val returns = place.nodes.filter { it.kind == CodeKind.RETURN }
+    val values = returns.mapTo(TreeSet()) { node -> node.kids.joinToString { it.source } }
+    val isConstant = returns.all { node -> node.kids.all { it.size <= 1 && it.kind in CONSTANTS } }
+    val isOther = place.nodes.any { it.kind != CodeKind.RETURN && it.kind in LEAVING && it.jumpsOut() }
+    val isNullable = outputs(place).any { place.tree.binder(it)?.type?.endsWith("?") != false }
+    // Without code after it, every path leaves.
+    val goesOn = place.last != place.tree.statements.last() || place.tree.root.type == "kotlin.Unit"
+    return values.size == 1 && isConstant && !isOther && !isNullable && goesOn &&
+        place.last.kind != CodeKind.RETURN && !givesValue(place)
+}
+
+private val CONSTANTS = setOf(CodeKind.LITERAL, CodeKind.CONSTANT)
+private val LEAVING = setOf(CodeKind.YIELD, CodeKind.BREAK)
 
 /**
  * A lambda of the statements that may run later uses a local that changes and that the rest of the function uses too:
@@ -87,16 +115,14 @@ private fun Node.isTaken(): Boolean {
     }?.parent?.takeIf { it.type == kids.lastOrNull()?.type }
     return when {
         isStatement -> false
-        around.kind == CodeKind.BLOCK -> around.isTaken()
+        around.kind == CodeKind.BLOCK || isBranch() -> around.isTaken()
         else -> call?.isTaken() ?: true
     }
 }
 
-/** The locals that the statements bind or change and the code around them uses. */
-internal fun outputs(place: Place): Set<Int> {
-    val range = place.first.index..<place.end
-    val isInside = { local: Int -> place.tree.isBoundIn(local, range) }
-    val changed = place.nodes.mapNotNull { it.assigned }.filterNot(isInside)
-    val used = place.after.filter { it.kind == CodeKind.LOCAL }.mapNotNull { it.local }.filter(isInside)
-    return (changed + used).toCollection(TreeSet())
+/** What runs in one case, and not the condition of it. */
+private fun Node.isBranch(): Boolean {
+    val siblings = parent?.kids.orEmpty()
+    return (parent?.kind == CodeKind.IF && siblings.first() !== this) || kind == CodeKind.ENTRY ||
+        (parent?.kind == CodeKind.ENTRY && siblings.last() === this)
 }

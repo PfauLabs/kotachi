@@ -1,6 +1,6 @@
 # semantic-clone
 
-**Profile:** slop · **Severity:** warning · **Category:** Duplication · **Precision:** 0.99 (100/101, 95% CI [0.95, 1.00])
+**Profile:** slop · **Severity:** warning · **Category:** Duplication · **Precision:** 0.99 (143/144, 95% CI [0.96, 1.00])
 
 Functions with the same parameters and body once locals are renamed and every other name is replaced by the declaration it resolves to. A copy-paste detector compares text; this compares what the names mean, so renamed locals and comments do not hide a copy, and equal text that calls different functions is not one.
 
@@ -24,7 +24,7 @@ Keep one copy where both callers can see it, and call it from the other place. T
 
 Guards are tested under [`tests/fixtures/semantic-clone/variants/`](../../tests/fixtures/semantic-clone/variants/):
 
-- Functions with fewer than 11 expressions, longer ones that call and decide next to nothing, or a difference in any literal, type, operator or resolved name. [`repeated-logic`](repeated-logic.md) reports those that differ in a few places.
+- Functions with fewer than 7 expressions, longer ones that call and decide next to nothing, or a difference in any literal, type, operator or resolved name. [`repeated-logic`](repeated-logic.md) reports those that differ in a few places.
 - `override` functions, functions with an annotation a framework reads, `main`, `@Deprecated`, `expect`/`actual`/`external` declarations, tests and generated code.
 - Copies in modules where neither depends on the other, unless both depend on one that knows the same libraries and classes.
 - Functions of one qualified name in two modules or source sets (Multi-Release JAR sources, platform source sets).

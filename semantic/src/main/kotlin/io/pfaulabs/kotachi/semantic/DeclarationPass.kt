@@ -147,7 +147,7 @@ internal class DeclarationPass(private val walker: FileWalker, private val direc
             pos = sourceIndex.namePos(element),
             extent = sourceIndex.pos(element).takeIf { element !is KtParameter },
             visibility = symbol.visibility.name.lowercase(),
-            modality = symbol.modality.name.lowercase(),
+            modality = symbol.ownModality.name.lowercase(),
             flags = flags(element, symbol),
             annotationUses = annotationExtractor.extractDeclAnnotations(this, element, symbol),
             params = valueParamsOf(soleConstructor(element) ?: symbol, bodyOf(element)),

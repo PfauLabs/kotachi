@@ -26,14 +26,15 @@ import org.jetbrains.kotlin.psi.KtAnnotatedExpression
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtCallableReferenceExpression
 import org.jetbrains.kotlin.psi.KtClassOrObject
+import org.jetbrains.kotlin.psi.KtDeclaration
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtLabeledExpression
 import org.jetbrains.kotlin.psi.KtLambdaExpression
-import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtParenthesizedExpression
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtSimpleNameExpression
+import org.jetbrains.kotlin.psi.KtTypeParameterListOwner
 import org.jetbrains.kotlin.psi.KtValueArgument
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 import org.jetbrains.kotlin.types.Variance
@@ -57,8 +58,8 @@ private const val END = 3
 /** A local that a node declares or uses, with the type it has there. */
 internal class CodeLocal(val number: Int, val type: KaType?)
 
-/** Collects the [Code] of [function] from the nodes that are added. */
-internal class CodeBuilder(private val session: KaSession, val function: KtNamedFunction) {
+/** Collects the [Code] of [owner], a function, a property or an `init`, from the nodes that are added. */
+internal class CodeBuilder(private val session: KaSession, val owner: KtDeclaration) {
     private val labels = Interned()
     private val types = Interned()
     private val localNames = ArrayList<String>()
@@ -67,19 +68,19 @@ internal class CodeBuilder(private val session: KaSession, val function: KtNamed
     /** The locals by what declares them; the `this` of a lambda or an extension function by the function. */
     private val locals = IdentityHashMap<PsiElement, Int>() // determinism: lookup only
     private val receivers = IdentityHashMap<PsiElement, Int>() // determinism: lookup only
-    private val typeParameters = function.typeParameters.mapNotNull { it.name }
+    private val typeParameters = (owner as? KtTypeParameterListOwner)?.typeParameters.orEmpty().mapNotNull { it.name }
 
     /** Those of the classes around, with the types they have to be: `T` of two classes may be different things. */
     private val classTypeParameters: List<Pair<String, String>> = with(session) {
-        generateSequence(function.symbol.containingDeclaration) { it.containingDeclaration }
-            .filterIsInstance<KaClassSymbol>().flatMap { it.typeParameters }
+        generateSequence(owner.getStrictParentOfType<KtClassOrObject>()) { it.getStrictParentOfType() }
+            .mapNotNull { it.symbol as? KaClassSymbol }.flatMap { it.typeParameters }
             .map { it.name.asString() to boundsOf(it) }
             .filter { [_, bounds] -> bounds.isNotEmpty() }
             .map { [name, bounds] -> name to "$name:$bounds" }.toList()
     }
-    private val start = function.textRange.startOffset
+    private val start = owner.textRange.startOffset
 
-    fun build(pos: Pos): Code = Code(labels.all, types.all, localNames, nodes, function.text, pos.line, pos.col)
+    fun build(pos: Pos): Code = Code(labels.all, types.all, localNames, nodes, owner.text, pos.line, pos.col)
 
     fun node(kind: CodeKind, label: String, at: PsiElement, type: KaType? = null, children: () -> Unit = {}) =
         local(kind, label, at, CodeLocal(-1, type), children)
@@ -221,7 +222,7 @@ internal class CodeNames(
 
     private fun isStable(symbol: KaVariableSymbol): Boolean {
         val hasField = symbol is KaKotlinPropertySymbol && !symbol.isDelegated &&
-            symbol.modality == KaSymbolModality.FINAL && symbol.getter?.isNotDefault != true
+            symbol.ownModality == KaSymbolModality.FINAL && symbol.getter?.isNotDefault != true
         // Android's resource ids are not final in some builds, and still never change.
         val isResource =
             symbol is KaJavaFieldSymbol && symbol.callableId?.className?.pathSegments()?.first()?.asString() == "R"

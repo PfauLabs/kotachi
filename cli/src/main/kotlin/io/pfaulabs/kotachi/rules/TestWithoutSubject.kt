@@ -81,11 +81,8 @@ internal object TestWithoutSubject : Rule {
         }
     }
 
-    private fun isTestFunction(program: Program, decl: Decl): Boolean = decl.kind == DeclKind.FUN &&
-        program.isTest(decl) &&
-        !program.isGenerated(decl) &&
-        decl.annotationUses.any { it.fqName in TEST_ANNOTATIONS } &&
-        hasProductionToTest(program, decl.unit)
+    private fun isTestFunction(program: Program, decl: Decl): Boolean =
+        program.isTestFunction(decl, TEST_ANNOTATIONS) && hasProductionToTest(program, decl.unit)
 
     private fun hasProductionToTest(program: Program, unitId: String): Boolean {
         (val dependencies, val friends) = program.units[unitId] ?: return false

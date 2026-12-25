@@ -1,3 +1,13 @@
+warning[repeated-logic]: `Mails.send`, `Pages.send` are the same code but for 1 place
+  --> src/main/kotlin/demo/Services.kt:12:9
+   |
+12 |     fun send(names: List<String>): Int {
+   |         ^^^^
+   = evidence: they share 31 of 32 expressions
+   = evidence: `Pages.send` at src/main/kotlin/demo/Services.kt:22:9 has `Pages.prefix` for `Mails.prefix`
+   = fix: write the code once, in `Services.kt`, taking `Mails.prefix` (`String`), and call it from each
+   = legit if: they are alike by chance and will change for different reasons; then say so with `// kotachi-ignore[repeated-logic]: <why they will differ>`
+
 warning[repeated-logic]: `minutes`, `hours`, `days` are the same code but for 2 places
  --> src/main/kotlin/demo/Durations.kt:4:5
   |
@@ -28,4 +38,4 @@ warning[repeated-logic]: `report`, `export` share a block of 30 expressions
    = fix: move it into a function in `Tables.kt` that takes `rows` and returns `body`
    = legit if: they are alike by chance and will change for different reasons; then say so with `// kotachi-ignore[repeated-logic]: <why they will differ>`
 
-3 findings in 3 files
+4 findings in 4 files

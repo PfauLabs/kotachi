@@ -113,7 +113,7 @@ private fun FunctionReader.instance(symbol: KaSymbol, type: KaType?, at: PsiElem
             symbol.psi
         }
         val isImported = (symbol as? KaClassSymbol)?.classKind?.isObject == true &&
-            scope?.isAncestor(builder.function) != true
+            scope?.isAncestor(builder.owner) != true
         builder.node(if (isImported) CodeKind.CONSTANT else CodeKind.THIS, key, at, type)
     }
 }

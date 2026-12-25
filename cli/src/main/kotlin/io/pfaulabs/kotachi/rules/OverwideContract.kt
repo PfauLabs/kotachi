@@ -109,9 +109,7 @@ internal object OverwideContract : Rule {
     }
 
     private fun isCandidate(program: Program, decl: Decl): Boolean {
-        val function = decl.kind == DeclKind.FUN
-        val construction = decl.kind == DeclKind.CLASS && decl.modality == "final" && "data" !in decl.flags
-        if (!function && !construction) {
+        if (!decl.isCallable) {
             return false
         }
 

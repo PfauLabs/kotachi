@@ -17,6 +17,9 @@ private val FIXED = setOf(
 /** Values that never change, as the text around them does not. */
 private val TEXT_TYPES = listOf("String", "Char", "Boolean", "Byte", "Short", "Int", "Long", "Float", "Double")
     .flatMapTo(TreeSet<String?>(nullsFirst())) { listOf("kotlin.$it", "kotlin.$it?") }
+
+/** `R.string.title`, which Java code could change and nobody does. */
+private val RESOURCE = Regex("""\.R\.[a-z]+\.\w+$""")
 private val ASSIGN_CALL = Regex("^\\S+ .*Assign(?![\\w.])")
 
 /** Of the first words of a [CodeKind.OTHER], those of classes and objects that are written in a function. */
@@ -43,7 +46,7 @@ internal val Node.isFixed: Boolean
         val isStable = node.local?.let { tree.isChanging(it) || node.isNarrowed } != true
         // The text of a list is another one when the list changes.
         val isText = node.parent?.kind != CodeKind.TEMPLATE || node.type in TEXT_TYPES
-        node.kind in FIXED && isStable && isText
+        (node.kind in FIXED || RESOURCE.containsMatchIn(node.name)) && isStable && isText
     }
 
 /** The compiler knows more about the local here than its declaration says: `user` after `user != null`. */
@@ -73,11 +76,15 @@ internal fun Node.changedLocals(): Set<Int> = within.mapNotNullTo(TreeSet()) { i
     .filterTo(TreeSet()) { !tree.isBoundIn(it, range) }
 
 /** Whether code only works where it is: it calls its own function, `super`, or members of a class written around it. */
-internal fun List<Node>.isTied(): Boolean = any { node ->
-    val isUnnamed = node.kind != CodeKind.LITERAL && Code.UNNAMED in node.name
-    val isTied = node.kind == CodeKind.SUPER || node.isRecursion
-    isTied || (isUnnamed && !isInOwnClass(node, first().index))
+internal fun List<Node>.isTied(canRecur: Boolean = false): Boolean = any { node ->
+    node.kind == CodeKind.SUPER || (node.isRecursion && !canRecur) || isUnnamed(node)
 }
+
+/** Whether the code uses what only the code around it can name: a parameter of the constructor, a local class. */
+internal fun List<Node>.usesUnnamed(): Boolean = any { isUnnamed(it) }
+
+private fun List<Node>.isUnnamed(node: Node): Boolean =
+    node.kind != CodeKind.LITERAL && Code.UNNAMED in node.name && !isInOwnClass(node, first().index)
 
 private fun isInOwnClass(node: Node, from: Int): Boolean = node.ancestors.takeWhile { it.index >= from }
     .any { around -> around.kind == CodeKind.OTHER && CLASSES.any { around.name.startsWith(it) } }

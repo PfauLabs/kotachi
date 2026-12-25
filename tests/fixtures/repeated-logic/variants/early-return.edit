@@ -1,4 +1,4 @@
-A `return` in the middle of the block cannot move into a function.
+A block that returns something of the function early cannot move into another one.
 
 --- src/main/kotlin/demo/Tables.kt
     val body = cells

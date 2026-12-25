@@ -15,6 +15,23 @@ internal fun isSameHead(x: Node, y: Node): Boolean = x.label == y.label || (
         x.name.replace("var", "val") == y.name.replace("var", "val")
     )
 
+/** [inner] of [outer], which is of the first copy or the second, stands for all of the other's code. */
+internal class Inner(val outer: Node, val inner: Node, val isFirst: Boolean, val shared: Int)
+
+/** What the code around a value has to save by being recognized. */
+private const val PER_WRAP = 3
+private val WRAPPING = setOf(CodeKind.CALL, CodeKind.GET, CodeKind.READ, CodeKind.LAZY)
+
+/** The receiver of a call or its first argument. */
+private fun inner(node: Node): List<Node> = if (node.kind in WRAPPING) {
+    node.kids.take(2).filter { it.kind != CodeKind.ARGUMENT && it.kind != CodeKind.TYPE && it.size > 1 }
+} else {
+    emptyList()
+}
+
+/** Calls, which may pass more or fewer arguments. */
+internal fun isCall(x: Node, y: Node): Boolean = x.kind == CodeKind.CALL && y.kind == CodeKind.CALL
+
 /** Lines up statements of two functions, in their order, so that they share the most. */
 internal class Alignment(private val twins: Twins) {
     private val estimates = HashMap<Long, Int>() // determinism: lookup only
@@ -26,7 +43,19 @@ internal class Alignment(private val twins: Twins) {
         estimates.getOrPut(x.index.toLong() shl Int.SIZE_BITS or y.index.toLong()) { estimated(x, y) }
     }
 
-    private fun estimated(x: Node, y: Node): Int {
+    /** The part of one node that is the other when the rest is code around it: `x.trim()` for `x`. */
+    fun inner(x: Node, y: Node): Inner? {
+        val direct = direct(x, y)
+        val ofFirst = inner(x).map { Inner(x, it, true, estimate(it, y)) }
+        val ofSecond = inner(y).map { Inner(y, it, false, estimate(x, it)) }
+        return (ofFirst + ofSecond)
+            .filter { it.shared > direct + PER_WRAP && it.shared * 2 >= minOf(x.size, y.size) }
+            .maxByOrNull { it.shared }
+    }
+
+    private fun estimated(x: Node, y: Node): Int = inner(x, y)?.shared ?: direct(x, y)
+
+    private fun direct(x: Node, y: Node): Int {
         val isBlock = x.kind == CodeKind.BLOCK || y.kind == CodeKind.BLOCK
         return when {
             isBlock -> align(x.statements(), y.statements()).sumOf { (val a, val b) -> estimate(a, b) }
@@ -35,7 +64,9 @@ internal class Alignment(private val twins: Twins) {
 
             x.kind == CodeKind.WHEN -> align(x.kids, y.kids).sumOf { (val a, val b) -> estimate(a, b) }
 
-            x.kids.size != y.kids.size -> 0
+            x.kids.size != y.kids.size && !isCall(x, y) -> 0
+
+            x.kids.size != y.kids.size -> align(x.kids, y.kids).sumOf { (val a, val b) -> estimate(a, b) }
 
             else -> {
                 val own = if (twins.areAlike(x, y)) x.ownSize else 0

@@ -100,6 +100,7 @@ cd scripts/corpus
 python3 run.py              # clones pinned commits into work/, runs kotachi, writes results/
 python3 label-template.py   # adds new findings to labels.tsv; label each TP, FP or unsure
 python3 precision.py        # results/precision.md with 95% Wilson intervals
+python3 recall.py           # how many hand-found duplicates (duplicates/) the clone rules report
 python3 summarize.py        # results/summary.md with per-repository and per-KLOC counts
 ```
 

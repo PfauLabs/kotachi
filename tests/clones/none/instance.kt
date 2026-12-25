@@ -2,14 +2,14 @@ package none.instance
 
 class Generator {
     private fun simple(name: String): String =
-        name.trim().lowercase().replace(" ", "-").replace("_", "-").padStart(12).take(40)
+        name.reversed().uppercase().replace("/", ".").removeSuffix(".").padEnd(9).drop(1)
 
     fun show(name: String): String = simple(name)
 
     companion object {
         // Has no instance to call `simple` on.
         fun file(name: String): String =
-            "/" + name.trim().lowercase().replace(" ", "-").replace("_", "-").padStart(12).take(40) + ".kt"
+            "/" + name.reversed().uppercase().replace("/", ".").removeSuffix(".").padEnd(9).drop(1) + ".kt"
     }
 }
 

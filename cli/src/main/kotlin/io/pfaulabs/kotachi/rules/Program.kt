@@ -124,33 +124,13 @@ internal class Program(
             ref.from?.let { outIndex.getOrPut(it) { ArrayList() }.add(ref) }
         }
 
-        val methodsIndex = HashMap<String, TreeSet<String>>() // determinism: lookup only
-        for (method in facts.externalRefs.bytecodeMethods) {
-            val hash = method.indexOf('#')
-            if (hash > 0) {
-                val owner = method.substring(0, hash)
-                val name = method.substring(hash + 1).substringBefore('(')
-                methodsIndex.getOrPut(owner) { TreeSet() }.add(name)
-            }
-        }
-
-        val fieldsIndex = HashMap<String, TreeSet<String>>() // determinism: lookup only
-        for (field in facts.externalRefs.bytecodeFields) {
-            val hash = field.indexOf('#')
-            if (hash > 0) {
-                val owner = field.substring(0, hash)
-                val name = field.substring(hash + 1)
-                fieldsIndex.getOrPut(owner) { TreeSet() }.add(name)
-            }
-        }
-
         children = childIndex
         declsByFqName = fqIndex
         overriders = overriderIndex
         incoming = inIndex
         outgoing = outIndex
-        bytecodeMethodsByOwner = methodsIndex
-        bytecodeFieldsByOwner = fieldsIndex
+        bytecodeMethodsByOwner = namesByOwner(facts.externalRefs.bytecodeMethods)
+        bytecodeFieldsByOwner = namesByOwner(facts.externalRefs.bytecodeFields)
     }
 
     /**

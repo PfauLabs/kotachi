@@ -51,3 +51,7 @@ private fun Program.isSignatureOwn(decl: Decl): Boolean {
 
     return overriders[decl.key].orEmpty().isEmpty() && parentOf(decl)?.kind != DeclKind.INTERFACE
 }
+
+/** A function, or a class by its constructor; `copy()` passes other values to that of a data class. */
+internal val Decl.isCallable: Boolean
+    get() = kind == DeclKind.FUN || (kind == DeclKind.CLASS && modality == "final" && "data" !in flags)

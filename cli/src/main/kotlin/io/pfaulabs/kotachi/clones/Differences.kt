@@ -39,7 +39,15 @@ internal data class Difference(
     /** The nodes of the first copy that the parameter stands for. */
     val sites: Set<Int> = setOfNotNull(a?.index),
     val isNullable: Boolean = listOfNotNull(a?.type, b?.type).any { it.endsWith("?") },
+    /** The one class that a copy has for another. */
+    val renamed: Pair<String, String>? = null,
+    /** Follows from another difference: a second member of a class that is passed already. */
+    val isImplied: Boolean = false,
+    /** Locals that only this copy has and that the code after it may use. */
+    val inlined: Set<Int> = emptySet(),
 ) {
+    val cost: Int get() = if (isImplied) 1 else need.cost
+
     /** The type of the value or the result, nullable when it is in one of the copies. */
     val type: String
         get() {
@@ -72,7 +80,7 @@ internal class Shared(
 /** A base class with many members, or several classes that move, cost little more than one. */
 private const val MAX_SHARED_COST = 3
 
-internal fun List<Difference>.totalCost(): Int = params.sumOf { it.need.cost } +
+internal fun List<Difference>.totalCost(): Int = params.sumOf { it.cost } +
     listOf(Need.MEMBER, Need.CLASS).sumOf { need -> minOf(count { it.need == need } * need.cost, MAX_SHARED_COST) }
 
 /** Those that become parameters of a function. */
@@ -118,13 +126,3 @@ internal fun Difference.merged(other: Difference): Difference = (if (need < othe
         sites = sites + other.sites,
         isNullable = isNullable || other.isNullable,
     )
-
-private val TYPE_WORD = Regex("""[\w$.:]*[\w$]|\W""")
-
-/** `A` and `B` for `Map<A, List<A>>` and `Map<B, List<B>>`; the whole types when more than one name differs. */
-internal fun differingPart(a: String, b: String): Pair<String, String> {
-    val wordsA = TYPE_WORD.findAll(a).map { it.value }.toList()
-    val wordsB = TYPE_WORD.findAll(b).map { it.value }.toList()
-    val differing = wordsA.zip(wordsB).filter { [x, y] -> x != y }.distinct()
-    return differing.singleOrNull()?.takeIf { wordsA.size == wordsB.size } ?: (a to b)
-}

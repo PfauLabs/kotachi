@@ -1,7 +1,6 @@
 package io.pfaulabs.kotachi.rules
 
 import io.pfaulabs.kotachi.semantic.Decl
-import io.pfaulabs.kotachi.semantic.DeclKind
 import io.pfaulabs.kotachi.semantic.Pos
 import io.pfaulabs.kotachi.semantic.Ref
 import java.util.TreeMap
@@ -64,10 +63,7 @@ internal object ConstantParameter : Rule {
     }
 
     private fun candidate(program: Program, decl: Decl): Candidate? {
-        // `copy()` passes other values to the constructor of a data class.
-        val construction = decl.kind == DeclKind.CLASS && decl.modality == "final" && "data" !in decl.flags
-        val callable = decl.kind == DeclKind.FUN || construction
-        if (!callable || decl.params.isEmpty() || !program.ownsSignature(decl)) {
+        if (!decl.isCallable || decl.params.isEmpty() || !program.ownsSignature(decl)) {
             return null
         }
 

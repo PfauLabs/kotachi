@@ -2,6 +2,7 @@ package io.pfaulabs.kotachi.rules
 
 import io.pfaulabs.kotachi.semantic.Decl
 import io.pfaulabs.kotachi.semantic.DeclKind
+import java.util.TreeMap
 
 /** True when compiled sibling JVM bytecode references [decl] (type, method, or property). */
 internal fun Program.isBytecodeReferenced(decl: Decl): Boolean {
@@ -78,3 +79,9 @@ private fun jvmPropertyNames(name: String, includeSetter: Boolean): List<String>
         listOf("get$capitalized", "is$capitalized")
     }
 }
+
+/** The names of [members], as `demo/Table#pad(I)V`, by the class that has them. */
+internal fun namesByOwner(members: List<String>): Map<String, Set<String>> =
+    members.filter { it.indexOf('#') > 0 }.groupByTo(TreeMap(), { it.substringBefore('#') }) {
+        it.substringAfter('#').substringBefore('(')
+    }.mapValues { [_, names] -> names.toSortedSet() }

@@ -18,8 +18,15 @@ import org.jetbrains.kotlin.psi.KtNamedDeclaration
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtParameter
 import org.jetbrains.kotlin.psi.KtProperty
+import org.jetbrains.kotlin.psi.KtPropertyAccessor
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtSimpleNameExpression
+
+internal fun FunctionReader.accessor(accessor: KtPropertyAccessor) =
+    builder.node(CodeKind.LAMBDA, if (accessor.isGetter) "get" else "set", accessor) {
+        accessor.valueParameters.forEach { bind(it) }
+        readAll(listOf(accessor.bodyExpression))
+    }
 
 internal fun FunctionReader.lambda(element: KtLambdaExpression) {
     val literal = element.functionLiteral
@@ -46,12 +53,7 @@ internal fun FunctionReader.declaration(element: PsiElement): Boolean {
             element.receiverTypeReference?.let { bindReceiver(element, it, with(session) { it.type }) }
             readAll(listOf(element.delegateExpression ?: element.initializer))
             bind(element)
-            element.accessors.forEach { accessor ->
-                builder.node(CodeKind.LAMBDA, if (accessor.isGetter) "get" else "set", accessor) {
-                    accessor.valueParameters.forEach { bind(it) }
-                    readAll(listOf(accessor.bodyExpression))
-                }
-            }
+            element.accessors.forEach { accessor(it) }
         }
 
         is KtDestructuringDeclaration ->

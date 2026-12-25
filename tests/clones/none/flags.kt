@@ -5,22 +5,22 @@ object Flag {
 }
 
 private fun store(s: String, seen: MutableSet<String>) {
-    seen.add(s.trim().lowercase().replace(" ", "-").replace("_", "-").take(40))
+    seen.add(s.trim().uppercase().replace(" ", "-").replace("_", "-").take(40))
 }
 
 // `removeIf` needs what `add` gives, and `store` gives nothing.
 fun prune(items: MutableList<String>, seen: MutableSet<String>) {
-    items.removeIf { s -> seen.add(s.trim().lowercase().replace(" ", "-").replace("_", "-").take(40)) }
+    items.removeIf { s -> seen.add(s.trim().uppercase().replace(" ", "-").replace("_", "-").take(40)) }
 }
 
 private suspend fun normal(s: String): String {
-    val t = s.trim().lowercase()
+    val t = s.trim().uppercase()
     return t.replace(" ", "+").replace("_", "+").padStart(12).take(40)
 }
 
 // The lambda of `replace` cannot suspend.
 suspend fun clean(text: String, pattern: Regex): String = text.replace(pattern) { m ->
-    val t = m.value.trim().lowercase()
+    val t = m.value.trim().uppercase()
     t.replace(" ", "+").replace("_", "+").padStart(12).take(40)
 }
 

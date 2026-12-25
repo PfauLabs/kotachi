@@ -72,8 +72,7 @@ internal class DispatcherResolver(private val symbolResolver: SymbolResolver) {
             return key
         }
 
-        val property = (symbol.psi as? KtProperty)?.takeIf { !it.isVar && it.getter == null && !it.hasDelegate() }
-        val initializer = property?.initializer
+        val initializer = initializerOf(symbol)
         return if (initializer == null || hops >= MAX_HOPS) {
             INJECTED_DISPATCHER
         } else {
@@ -128,8 +127,11 @@ internal class DispatcherResolver(private val symbolResolver: SymbolResolver) {
 
         val symbol = name.mainReference.resolveToSymbols().filterIsInstance<KaVariableSymbol>().firstOrNull()
             ?: return null
-        val property = (symbol.psi as? KtProperty)?.takeIf { !it.isVar && it.getter == null && !it.hasDelegate() }
-        val initializer = property?.initializer ?: return null
+        val initializer = initializerOf(symbol) ?: return null
         return scopeDispatcherOf(this, initializer, hops + 1)
     }
+
+    /** What a `val` always is. */
+    private fun initializerOf(symbol: KaVariableSymbol): KtExpression? = (symbol.psi as? KtProperty)
+        ?.takeIf { !it.isVar && it.getter == null && !it.hasDelegate() }?.initializer
 }
