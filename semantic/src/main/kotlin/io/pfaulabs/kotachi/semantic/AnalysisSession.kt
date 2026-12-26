@@ -7,6 +7,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiJavaFile
 import com.intellij.psi.impl.file.impl.JavaFileManager
 import com.intellij.psi.search.GlobalSearchScope
+import io.pfaulabs.kotachi.semantic.javasource.enableJavaResolution
 import org.jetbrains.kotlin.analysis.api.platform.projectStructure.KotlinCompilerPluginsProvider
 import org.jetbrains.kotlin.analysis.api.projectStructure.KaLibraryModule
 import org.jetbrains.kotlin.analysis.api.projectStructure.KaSourceModule
@@ -222,6 +223,7 @@ internal class AnalysisSessionBuilder(
         }
     }.also { session ->
         val project = session.project as MockProject
+        enableJavaResolution(project)
         val frontend = project.getService(JavaFileManager::class.java) as KotlinCliJavaFileManager
         val sources = session.modulesWithFiles.values.flatten().filterIsInstance<PsiJavaFile>()
         project.picoContainer.unregisterComponent(JavaFileManager::class.java.name)

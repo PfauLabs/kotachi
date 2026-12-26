@@ -6,6 +6,20 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A name in Java sources keeps a Kotlin declaration alive only if it can mean one. Names that resolve to Java or to a
+  library no longer do, so an unrelated `Box.of()` in Java does not hide an unused `Catalog.of`
+  ([#12](https://github.com/PfauLabs/kotachi/issues/12)). All rules that look at Java sources benefit
+  (`FACTS_FORMAT_VERSION` bumped to 35).
+
+### Fixed
+
+- `unwired-code` no longer reports a property that Java uses through its getter or setter, or a function it calls by the
+  name in `@JvmName`.
+- Findings no longer depend on whether the project's Java is compiled. With compiled classes, `unwired-code` reported
+  constants that Java uses and functions that a Java subclass inherits and calls.
+
 ## [0.13.2] - 2026-12-26
 
 ### Fixed

@@ -1,0 +1,28 @@
+Java uses properties through their accessors and a function by its `@JvmName`. Nothing uses `Gauge.idle`.
+
+--- core/src/main/kotlin/demo/core/Gauge.kt
++++
+package demo.core
+
+class Gauge(start: Int) {
+    val level: Int = start + 1
+    var limit: Int = start + 2
+    val idle: Int = start + 3
+
+    @get:JvmName("currentUnit")
+    val unit: String = "bar $start"
+
+    @JvmName("resetForJava")
+    fun reset(): String = "reset $level"
+}
+--- core/src/main/java/demo/core/Panel.java
++++
+package demo.core;
+
+final class Panel {
+    static String show() {
+        Gauge gauge = new Gauge(1);
+        gauge.setLimit(2);
+        return gauge.getLevel() + gauge.currentUnit() + gauge.resetForJava();
+    }
+}
