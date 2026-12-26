@@ -6,6 +6,8 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-26
+
 ### Fixed
 
 - `install.ps1` no longer replaces variables such as `%JAVA_HOME%` in the user's `PATH` with their current values.
@@ -439,7 +441,8 @@ All notable changes to `kotachi` are documented here. The format follows
   are kept. Java-only modules of the build are read (with their annotation processors' output) so
   Kotlin code that uses them resolves, and the build's Java toolchain is the JDK analyzed against.
 
-[unreleased]: https://github.com/OneMoreLint/kotachi/compare/v0.13.1...HEAD
+[unreleased]: https://github.com/OneMoreLint/kotachi/compare/v0.13.2...HEAD
+[0.13.2]: https://github.com/OneMoreLint/kotachi/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/OneMoreLint/kotachi/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/OneMoreLint/kotachi/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/OneMoreLint/kotachi/compare/v0.12.0...v0.12.1
