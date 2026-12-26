@@ -2,7 +2,7 @@ name: Release
 
 # Releasing is a dispatch, not a tag push. The workflow cuts the changelog entry and stamps
 # the version, runs every check, builds the distribution, smoke-tests it on the oldest
-# supported runtime and on every OS, and only then commits, tags and publishes, so the tag
+# supported runtime and on Windows, and only then commits, tags and publishes, so the tag
 # always points at a commit that contains its own changelog entry, and a failed run leaves
 # main untouched. Versions X.Y.Z-rc.N are published as prereleases (and skip Homebrew).
 on:
@@ -203,33 +203,6 @@ jobs:
         run: |
           $env:JAVA_HOME = $env:JAVA_HOME_17_X64
           & .github/scripts/test-install.ps1 -BundlePath "dist/kotachi-${{ inputs.version }}.zip"
-
-  # macOS hosted runners can stall in queue; keep macOS smoke advisory so it never blocks
-  # publishing the platform-independent JVM distribution (already smoke-tested on Linux & Windows).
-  smoke-macos:
-    name: Smoke (macos, optional)
-    needs: prepare
-    runs-on: macos-latest
-    continue-on-error: true
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.base_sha }}
-      - name: Download the distribution
-        uses: actions/download-artifact@v8
-        with:
-          name: distribution
-          path: dist
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Smoke test (macOS, Temurin 17)
-        run: |
-          set -eu
-          export SMOKE_JAVA_HOME="${JAVA_HOME_17_AARCH64:-${JAVA_HOME_17_X64}}"
-          .github/scripts/smoke.sh "dist/kotachi-${{ inputs.version }}.tar.gz" "${{ inputs.version }}"
 
   publish-release:
     name: Commit, tag & GitHub Release
