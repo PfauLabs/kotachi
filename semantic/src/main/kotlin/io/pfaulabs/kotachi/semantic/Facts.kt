@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * Bumped on every change to the shape or meaning of [ProgramFacts]. Facts with another
  * version are never read: they come from another kotachi and are treated as absent.
  */
-const val FACTS_FORMAT_VERSION = 33
+const val FACTS_FORMAT_VERSION = 34
 
 /** Prefix on [Ref.to], [Decl.overrides], [Decl.supertypes], and [Frame.callee] for targets outside the project. */
 const val EXT_PREFIX = "ext|"

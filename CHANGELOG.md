@@ -9,6 +9,10 @@ All notable changes to `kotachi` are documented here. The format follows
 ### Fixed
 
 - `install.ps1` no longer replaces variables such as `%JAVA_HOME%` in the user's `PATH` with their current values.
+- A Java class no longer hides a class of the same name from modules that do not see it. kotachi stopped with exit 2 and
+  "Unresolved reference" when two unrelated modules had such a class, as they do when both generate Java from one
+  `.proto` ([#50](https://github.com/PfauLabs/kotachi/issues/50)). Stand-ins for platform classes, such as
+  `src/test/java/android/util/Log.java`, are now read like any other source file (`FACTS_FORMAT_VERSION` bumped to 34).
 
 ## [0.13.1] - 2026-12-25
 
