@@ -1,7 +1,12 @@
 package io.pfaulabs.kotachi.semantic
 
+import com.intellij.mock.MockProject
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiJavaFile
+import com.intellij.psi.impl.file.impl.JavaFileManager
+import com.intellij.psi.search.GlobalSearchScope
 import org.jetbrains.kotlin.analysis.api.platform.projectStructure.KotlinCompilerPluginsProvider
 import org.jetbrains.kotlin.analysis.api.projectStructure.KaLibraryModule
 import org.jetbrains.kotlin.analysis.api.projectStructure.KaSourceModule
@@ -29,13 +34,19 @@ import org.jetbrains.kotlin.config.LanguageVersionSettings
 import org.jetbrains.kotlin.config.LanguageVersionSettingsImpl
 import org.jetbrains.kotlin.config.languageVersionSettings
 import org.jetbrains.kotlin.diagnostics.impl.DiagnosticsCollectorImpl
+import org.jetbrains.kotlin.load.java.JavaClassFinder
+import org.jetbrains.kotlin.load.java.structure.JavaClass
+import org.jetbrains.kotlin.load.java.structure.classId
+import org.jetbrains.kotlin.load.java.structure.impl.JavaClassImpl
+import org.jetbrains.kotlin.load.java.structure.impl.source.JavaElementSourceFactory
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.platform.jvm.JvmPlatforms
 import org.jetbrains.kotlin.psi.KtFile
+import org.jetbrains.kotlin.resolve.jvm.KotlinCliJavaFileManager
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.TreeMap
 import java.util.TreeSet
-import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
 
 /** A compiler plugin kotachi ships (at its own Kotlin version) and loads when a build applies it. */
@@ -83,9 +94,6 @@ private val COMPILER_PLUGINS = mapOf(
 /** Separates a unit's id from the level of the module that holds a level of its common source sets. */
 private const val COMMON_SEPARATOR = "#common"
 
-/** Top-level packages of the platform, whose classes a source set may only stand in for. */
-private val PLATFORM_PACKAGES = listOf("android", "java", "javax")
-
 /** Versions come from the model's own fields (clamped to the frontend's range), not from free arguments. */
 private val VERSION_FLAGS = listOf("-language-version", "-api-version")
 
@@ -101,6 +109,41 @@ private val RESOLUTION_NEUTRAL_PLUGINS = setOf(
 )
 
 private class LibraryGroup(val target: JvmTarget, val index: Int, val jars: Set<String>, val unitIds: Set<String>)
+
+/**
+ * Finds the Java classes that `findClass` of the [frontend] loses. It takes the first source file of the whole project
+ * that has the class and only then asks whether the module sees that file, so a class of an unrelated module hides the
+ * module's own one or a library's. `findClasses` of the frontend knows them all.
+ */
+private class JavaClasses(
+    private val project: Project,
+    private val frontend: KotlinCliJavaFileManager,
+    sources: List<PsiJavaFile>,
+) : KotlinCliJavaFileManager by frontend {
+    /** Only a class of a source file hides others, and most lookups that find nothing are for other names. */
+    private val sourceNames = sources.mapTo(LinkedHashSet()) { it.name.removeSuffix(".java") }
+
+    /** Every class of an id in the project, its libraries and the JDK: each module asks for the same ones. */
+    private val classes = HashMap<ClassId, List<JavaClassImpl>>() // determinism: lookup only
+
+    override fun findClass(request: JavaClassFinder.Request, searchScope: GlobalSearchScope): JavaClass? {
+        val id = request.classId
+        val found = frontend.findClass(request, searchScope)
+        if (found != null || id.outermostClassId.shortClassName.asString() !in sourceNames) {
+            return found
+        }
+
+        return classes.getOrPut(id) { allClasses(id) }
+            .firstOrNull { it.psi.containingFile.virtualFile in searchScope }
+    }
+
+    private fun allClasses(id: ClassId): List<JavaClassImpl> {
+        val sourceFactory = JavaElementSourceFactory.getInstance(project)
+        return frontend.findClasses(id.asSingleFqName().asString(), GlobalSearchScope.everythingScope(project))
+            .map { JavaClassImpl(sourceFactory.createPsiSource(it)) }
+            .filter { it.classId == id }
+    }
+}
 
 /** Configures and builds one standalone Analysis API session for a [ProjectModel]. */
 internal class AnalysisSessionBuilder(
@@ -177,6 +220,12 @@ internal class AnalysisSessionBuilder(
                 modules.getValue(unit.id).forEach(::addModule)
             }
         }
+    }.also { session ->
+        val project = session.project as MockProject
+        val frontend = project.getService(JavaFileManager::class.java) as KotlinCliJavaFileManager
+        val sources = session.modulesWithFiles.values.flatten().filterIsInstance<PsiJavaFile>()
+        project.picoContainer.unregisterComponent(JavaFileManager::class.java.name)
+        project.registerService(JavaFileManager::class.java, JavaClasses(project, frontend, sources))
     }
 
     /**
@@ -230,13 +279,6 @@ internal class AnalysisSessionBuilder(
         level.map { root.resolve(it).normalize() }.filter { it.isDirectory() }
     }.filter { it.isNotEmpty() }
 
-    /**
-     * The unit's source directories. A directory holding Java stand-ins for platform classes
-     * (`src/test/java/android/util/Log.java`, for JVM unit tests of Android code) is given file by
-     * file without them: the frontend lets a source class shadow the binary one in every module,
-     * so `android.util.Log` would stop resolving in production code too. The real class is on
-     * the classpath anyway.
-     */
     private fun sourceRoots(unit: UnitModel): List<Path> = buildList {
         addAll(unit.kotlinRoots)
         addAll(unit.javaRoots)
@@ -245,16 +287,6 @@ internal class AnalysisSessionBuilder(
         .toSortedSet()
         .map { root.resolve(it).normalize() }
         .filter { it.isDirectory() }
-        .flatMap { dir ->
-            if (PLATFORM_PACKAGES.none { dir.resolve(it).isDirectory() }) {
-                listOf(dir)
-            } else {
-                walkSorted(dir).filter { file ->
-                    (file.extension == "kt" || file.extension == "java") &&
-                        PLATFORM_PACKAGES.none { file.startsWith(dir.resolve(it)) }
-                }
-            }
-        }
 
     /**
      * The unit's language settings, read the way the compiler reads them: kotachi feeds the

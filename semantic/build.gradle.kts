@@ -39,8 +39,8 @@ dependencies {
     implementation(libs.aa.intellij.surface)
     implementation(libs.aa.implementation)
     implementation(libs.aa.standalone.implementation)
+    implementation(libs.aa.intellij.implementation)
     runtimeOnly(libs.aa.fir.diagnostics)
-    runtimeOnly(libs.aa.intellij.implementation)
     // Compiler plugins kotachi loads into its own session when the analyzed project
     // applies them (Extractor.COMPILER_PLUGINS). They must match the Analysis API version
     // exactly, so they ship with kotachi instead of being taken from the user's build.
