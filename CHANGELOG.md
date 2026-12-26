@@ -6,6 +6,8 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-26
+
 ### Changed
 
 - A name in Java sources keeps a Kotlin declaration alive only if it can mean one. Names that resolve to Java or to a
@@ -455,7 +457,8 @@ All notable changes to `kotachi` are documented here. The format follows
   are kept. Java-only modules of the build are read (with their annotation processors' output) so
   Kotlin code that uses them resolves, and the build's Java toolchain is the JDK analyzed against.
 
-[unreleased]: https://github.com/OneMoreLint/kotachi/compare/v0.13.2...HEAD
+[unreleased]: https://github.com/OneMoreLint/kotachi/compare/v0.13.3...HEAD
+[0.13.3]: https://github.com/OneMoreLint/kotachi/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/OneMoreLint/kotachi/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/OneMoreLint/kotachi/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/OneMoreLint/kotachi/compare/v0.12.1...v0.13.0
