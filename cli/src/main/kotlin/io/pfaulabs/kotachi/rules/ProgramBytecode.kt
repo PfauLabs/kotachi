@@ -50,6 +50,13 @@ internal fun Program.isJavaPropertyReferenced(decl: Decl): Boolean {
     return jvmPropertyNames(decl.name, includeSetter = false).any { it in ids } || decl.name in ids
 }
 
+/** Java sources or an inactive variant name [decl], a property also by its accessors. */
+internal fun Program.isNamedInJava(decl: Decl): Boolean {
+    val ids = javaIdentifiersFor(decl.unit)
+    return decl.name in ids ||
+        (decl.kind == DeclKind.PROPERTY && jvmPropertyNames(decl.name, includeSetter = true).any { it in ids })
+}
+
 private fun Program.isBytecodePropertyAccessed(decl: Decl, includeSetter: Boolean): Boolean =
     jvmOwnerFqNames(decl).any { owner ->
         val fields = bytecodeFieldsByOwner[owner]

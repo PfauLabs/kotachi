@@ -1,0 +1,27 @@
+Java calls its own `of` and `List.of`, which says nothing about the Kotlin `of`.
+
+--- core/src/main/kotlin/demo/core/Catalog.kt
++++
+package demo.core
+
+class Catalog(val items: List<String>) {
+    companion object {
+        fun of(items: Collection<String>): Catalog = Catalog(items.toList())
+    }
+}
+--- core/src/main/java/demo/core/Box.java
++++
+package demo.core;
+
+import java.util.List;
+
+final class Box {
+    static Box of(int size) {
+        return new Box();
+    }
+
+    static Catalog catalog() {
+        Box.of(1);
+        return new Catalog(List.of("a"));
+    }
+}

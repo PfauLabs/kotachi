@@ -238,7 +238,12 @@ internal fun buildDirtyUnits(
             suppressions = suppressionsByUnitId[unitId].orEmpty(),
             stubs = stubsByUnitId[unitId].orEmpty(),
             valueUses = walker.valueUses.ofUnit(unitId),
-            externalRefs = scanUnitExternalRefs(walker.sourceIndex.root, unit, stringNamesByUnit[unitId].orEmpty()),
+            externalRefs = scanUnitExternalRefs(
+                walker.sourceIndex.root,
+                unit,
+                walker.javaFilesByUnit[unitId].orEmpty(),
+                stringNamesByUnit[unitId].orEmpty(),
+            ),
             warnings = diagnostics.warningsByUnit[unitId].orEmpty(),
             neutralErrors = diagnostics.neutralByUnit[unitId] ?: 0,
             notes = sessionNotes.byUnit[unitId].orEmpty(),

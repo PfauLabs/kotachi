@@ -217,7 +217,7 @@ private fun namedRoot(program: Program, decl: Decl): RootClassification? = when 
     program.isBytecodeReferenced(decl) -> RootClassification.Root("named in compiled sibling bytecode")
 
     // An override is called through its supertype, and lives with its class.
-    !decl.isPrivate && !decl.isOverride && decl.name in program.javaIdentifiersFor(decl.unit) ->
+    !decl.isPrivate && !decl.isOverride && program.isNamedInJava(decl) ->
         if (decl.isType || decl.parent == null) {
             RootClassification.Root("named in Java sources or another build variant")
         } else if (namedInText(program, decl)) {

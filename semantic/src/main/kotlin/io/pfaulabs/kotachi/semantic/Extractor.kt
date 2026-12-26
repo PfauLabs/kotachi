@@ -2,6 +2,7 @@ package io.pfaulabs.kotachi.semantic
 
 import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiJavaFile
 import io.pfaulabs.deslop.jvm.model.SemanticModels
 import kotlinx.serialization.Serializable
 import org.jetbrains.kotlin.analysis.api.KaSession
@@ -129,9 +130,12 @@ class Extractor(
             val sessionBuilder = AnalysisSessionBuilder(root, model, jdkHome)
             val session = sessionBuilder.build(disposable, orderedUnits, pluginNotes, unitNotesByUnit)
             val filesByUnit = collectFilesByUnit(root, session.modulesWithFiles)
+            val javaFiles = session.modulesWithFiles.entries
+                .groupBy({ it.key.name }) { it.value.filterIsInstance<PsiJavaFile>() }
+                .mapValues { it.value.flatten() }
             val sourceIndex = SourceIndex(root, filesByUnit)
             val notes = SessionNotes(unsupportedNotes, pluginNotes.distinct(), unitNotesByUnit)
-            return action(FileWalker(sourceIndex, model, unitById, filesByUnit, semanticModels), notes)
+            return action(FileWalker(sourceIndex, model, unitById, filesByUnit, javaFiles, semanticModels), notes)
         } finally {
             Disposer.dispose(disposable)
         }
@@ -209,6 +213,7 @@ internal class FileWalker(
     private val model: ProjectModel,
     val unitById: Map<String, UnitModel>,
     private val filesByUnit: Map<String, List<KtFile>>,
+    val javaFilesByUnit: Map<String, List<PsiJavaFile>>,
     private val semanticModels: SemanticModels = SemanticModels.EMPTY,
 ) {
     val keyByPsi = IdentityHashMap<PsiElement, String>() // determinism: lookup only, never iterated

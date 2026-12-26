@@ -1,0 +1,1 @@
++ error[unwired-code]: property `Gauge.idle` is never used: nothing reachable from an entry point refers to it
