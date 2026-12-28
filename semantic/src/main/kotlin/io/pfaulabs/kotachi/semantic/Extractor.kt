@@ -69,12 +69,16 @@ private val RESOLUTION_NEUTRAL_ERRORS = setOf(
  * Builds one Analysis API session over every unit of [ProjectModel] and extracts [ProgramFacts].
  *
  * The only place in kotachi that talks to the Kotlin compiler.
+ *
+ * [project] is where the build lives if [model] describes an older state of it, copied elsewhere: units that did not
+ * change come from its cache, and the others are cached apart from it.
  */
 class Extractor(
     private val model: ProjectModel,
     private val jdkHome: Path,
     private val cacheDir: Path? = defaultCacheDir(),
     private val semanticModels: SemanticModels = SemanticModels.EMPTY,
+    private val project: Path = Path.of(model.root),
 ) {
     private val root: Path = Path.of(model.root).normalize()
     private val unitById = model.units.associateBy { it.id }
@@ -82,9 +86,9 @@ class Extractor(
     fun extract(): ExtractionResult {
         val unsupportedNotes = unsupportedPluginNotes(model)
         val orderedUnits = dependencyOrder()
-        val cache = cacheDir?.let { UnitCache(it, root) }
+        val cache = cacheDir?.let { UnitCache(it, project.normalize(), older = project.normalize() != root) }
         val fingerprints = if (cache != null) {
-            UnitFingerprinter(root, model, jdkHome, semanticModels.fingerprint()).compute(orderedUnits)
+            UnitFingerprinter(root, model, jdkHome, semanticModels.fingerprint(), project).compute(orderedUnits)
         } else {
             emptyMap()
         }

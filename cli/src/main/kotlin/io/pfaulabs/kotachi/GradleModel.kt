@@ -101,6 +101,8 @@ internal data class LoadedModel(
     val testSupport: List<String> = emptyList(),
     /** The newest Java toolchain the analyzed modules compile with; null when none names one. */
     val jdkHome: String? = null,
+    /** The build whose settings and cached facts to use: another one if [model] is an older state of it. */
+    val project: Path = Path.of(model.root),
 )
 
 private const val MODEL_FORMAT_VERSION = 2
@@ -119,8 +121,15 @@ private val TEST_SOURCE_SETS = setOf("integration", "functional", "acceptance", 
  * cache across runs while stale model files from removed subprojects are cleared first.
  * Gradle itself keeps its usual `.gradle/` and runs the build's source generators into
  * `build/`, as any `./gradlew` command would.
+ *
+ * [older] is set for the copy of an older state of the build that `--since` makes: a directory for the
+ * model that is deleted with it.
  */
-internal class GradleModelLoader(private val buildRoot: Path, private val progress: Progress) {
+internal class GradleModelLoader(
+    private val buildRoot: Path,
+    private val progress: Progress,
+    private val older: Path? = null,
+) {
     /** Loads the model; with [written], the one the Gradle plugin's `kotachiModel` tasks already wrote. */
     fun load(exclude: List<String>, written: Path? = null): LoadedModel {
         if (written != null) {
@@ -130,7 +139,7 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
         val runner = gradleCommand()
         val cache = kotachiCacheRoot()
         val initScript = installInitScript(cache)
-        val modelDir = prepareModelDir(cache, buildRoot)
+        val modelDir = older ?: prepareModelDir(cache, buildRoot)
         val command = runner +
             listOf(
                 "--init-script", initScript.toString(),
@@ -143,7 +152,11 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
                 "kotachiModel",
             )
         progress.say("loading the Gradle build model")
-        (val exitCode, val stderr) = runProcess(command, buildRoot)
+        (val exitCode, val stderr) = runProcess(command, buildRoot) { environment ->
+            if (older != null) {
+                leaveGitHook(environment)
+            }
+        }
         if (exitCode != 0) {
             val tail = stderr.lines().filter { it.isNotBlank() }.takeLast(40).joinToString("\n")
             throw ToolError("Gradle could not load the build model (exit code $exitCode):\n$tail")
@@ -206,7 +219,8 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
         val javaOnly = included.flatMap { (val projectPath, val projectUnits = units) ->
             projectUnits.filter { it.javaOnly }.map { unitId(projectPath, it.sourceSet) }
         }.toSet()
-        if (units.all { it.id in javaOnly }) {
+        // Without Kotlin at the time, there is nothing to find.
+        if (older == null && units.all { it.id in javaOnly }) {
             throw ToolError(
                 "no Kotlin/JVM module found in ${buildRoot.toAbsolutePath()}; " +
                     "apply the org.jetbrains.kotlin.jvm plugin, or point kotachi at the build root",
@@ -242,7 +256,8 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
 
         val paths = projects.map { it.projectPath }.toSortedSet()
         for (pattern in exclude) {
-            if (paths.none { matchesModule(it, pattern) }) {
+            // A module may be newer than the older state.
+            if (older == null && paths.none { matchesModule(it, pattern) }) {
                 throw ToolError("--exclude $pattern matches no module; modules are: ${paths.joinToString(", ")}")
             }
         }
@@ -450,19 +465,25 @@ internal class GradleModelLoader(private val buildRoot: Path, private val progre
             return shown.invariantSeparatorsPathString
         }
 
+        private fun hasSettings(dir: Path): Boolean =
+            listOf("settings.gradle.kts", "settings.gradle").any { dir.resolve(it).isRegularFile() }
+
+        fun isBuildRoot(dir: Path): Boolean =
+            hasSettings(dir) || listOf("build.gradle.kts", "build.gradle").any { dir.resolve(it).isRegularFile() }
+
         /** Locates the Gradle build root for [start]: the directory with the settings file. */
         fun findBuildRoot(start: Path): Path {
             val dir = start.toAbsolutePath().normalize()
             var current: Path? = dir
             while (current != null) {
-                if (listOf("settings.gradle.kts", "settings.gradle").any { current.resolve(it).isRegularFile() }) {
+                if (hasSettings(current)) {
                     return current
                 }
 
                 current = current.parent
             }
 
-            if (listOf("build.gradle.kts", "build.gradle").any { dir.resolve(it).isRegularFile() }) {
+            if (isBuildRoot(dir)) {
                 return dir
             }
 

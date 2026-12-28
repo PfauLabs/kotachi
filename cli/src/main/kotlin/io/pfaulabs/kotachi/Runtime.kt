@@ -13,14 +13,20 @@ internal data class ProcessResult(val exitCode: Int, val stdout: String, val std
 
 /**
  * Runs [command] with the user's environment minus kotachi's own `KOTACHI_*` settings: the
- * build sees the environment it would see without kotachi, and kotachi adds nothing to it.
+ * build sees the environment it would see without kotachi, and kotachi adds nothing to it unless
+ * [adapt] does.
  */
-internal fun runProcess(command: List<String>, dir: Path): ProcessResult {
+internal fun runProcess(
+    command: List<String>,
+    dir: Path,
+    adapt: (MutableMap<String, String>) -> Unit = {},
+): ProcessResult {
     val nullDevice = if (System.getProperty("os.name").lowercase().contains("windows")) "NUL" else "/dev/null"
     val process = ProcessBuilder(command)
         .directory(dir.toFile())
         .redirectInput(ProcessBuilder.Redirect.from(File(nullDevice)))
         .apply { environment().keys.removeIf { it.startsWith("KOTACHI_") } }
+        .apply { adapt(environment()) }
         .start()
     try {
         process.outputStream.close()

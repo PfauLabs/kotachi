@@ -79,12 +79,13 @@ kotachi check . --format json
 kotachi check . --format sarif > kotachi.sarif
 kotachi check . --write-baseline kotachi-baseline.json
 kotachi check . --baseline kotachi-baseline.json
+kotachi check . --since origin/main
 kotachi fix . --dry-run
 ```
 
 **Manual ZIP:** download `kotachi-<version>.zip` from [GitHub Releases](https://github.com/PfauLabs/kotachi/releases), unpack it, and put `bin/` on `PATH`.
 
-Supports `--profile`, `--only`, `--ignore`, `--exclude`, `--format` (`text`, `json`, `sarif`), `--baseline`, `--write-baseline`, `--dry-run`, `--allow-dirty`, and `--color`. Exit codes: `0` clean, `1` findings, `2` compiler or config error. Uses `KOTACHI_JAVA_HOME` / `JAVA_HOME`, extra JVM flags via `KOTACHI_OPTS`, reads `kotachi.toml` at the build root, and pins installer versions with `KOTACHI_VERSION=<version>`.
+Supports `--profile`, `--only`, `--ignore`, `--exclude`, `--format` (`text`, `json`, `sarif`), `--baseline`, `--write-baseline`, `--since`, `--dry-run`, `--allow-dirty`, and `--color`. Exit codes: `0` clean, `1` findings, `2` compiler or config error. Uses `KOTACHI_JAVA_HOME` / `JAVA_HOME`, extra JVM flags via `KOTACHI_OPTS`, reads `kotachi.toml` at the build root, and pins installer versions with `KOTACHI_VERSION=<version>`.
 
 </details>
 
@@ -200,6 +201,7 @@ Without the plugin, add one line to `AGENTS.md` / `CLAUDE.md`:
   #   only: constant-parameter,semantic-clone  # run just these rules
   #   ignore: time-in-test                     # skip these rules
   #   baseline: kotachi-baseline.json          # accept the findings in this file
+  #   since: HEAD^                             # only what a pull request adds, see below
   #   sarif: kotachi.sarif                     # a report for github/codeql-action/upload-sarif
   #   fail-on-findings: false                  # report without failing the step
 ```
@@ -317,6 +319,35 @@ class LegacyHook
 `@Suppress("kotachi:<rule>")` works the same with an adjacent `// <reason>` comment (`unwired-code` also honors `@Suppress("unused")`).
 
 Adopt gradually on existing builds with `--write-baseline=kotachi-baseline.json` / `--baseline=kotachi-baseline.json` (keyed by declaration, not line number), or emit SARIF 2.1.0 with `--format=sarif --output=build/kotachi.sarif` for GitHub code scanning.
+
+### Only new findings
+
+`--since` leaves out the findings that the project had before a branch or a change:
+
+```bash
+kotachi check . --since origin/main   # what this branch adds
+kotachi check . --since HEAD          # what the uncommitted changes add
+```
+
+kotachi checks the whole project a second time as it was, in a temporary directory, and hides the findings of that run. A comparison of changed lines would miss code that a change somewhere else leaves unused.
+
+- The older state is the commit where `HEAD` left the history of the revision, so later commits on `origin/main` do not matter.
+- Both runs use the `kotachi.toml` of today. Turning a rule on brings no old findings.
+- A finding is known by the rule and the names of the code, as in a baseline. Renaming the code makes it new.
+- The older state has to build too. Gradle loads it in the temporary directory and generates its sources again, which takes longer than a normal run. Facts of source sets that did not change come from the cache.
+- Files that git ignores, such as `local.properties`, are taken as they are today. Of ignored directories, kotachi takes the sources and libraries that it reads today. `node_modules` and builds outside of the repository (`includeBuild("../../other")`) are not there, so a build that needs them ends with exit code `2`.
+- The flag belongs to the command line. `kotachiCheck` runs inside your build and does not have it; use a baseline there.
+
+In GitHub Actions, `actions/checkout` fetches a single commit. For a pull request, two are enough:
+
+```yaml
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 2
+- uses: PfauLabs/kotachi@vX.Y.Z
+  with:
+    since: HEAD^
+```
 
 ---
 

@@ -6,6 +6,11 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `kotachi check --since origin/main` reports only the findings that a branch adds, also those in files that it did not
+  touch. The GitHub Action has the input `since`. JSON reports have the new number `preexisting`.
+
 ## [0.13.3] - 2026-12-26
 
 ### Changed

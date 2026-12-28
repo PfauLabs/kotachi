@@ -123,6 +123,10 @@ private class CheckCommand(explicitSubcommand: Boolean) : KotachiCommand("kotach
     private val color by option(help = "ANSI colors (default: auto; respects NO_COLOR)")
         .choice(ColorMode.entries.associateBy { it.cliName })
         .default(ColorMode.AUTO)
+    private val since by option(
+        metavar = "<revision>",
+        help = "report only what is new since the branch left <revision>, e.g. origin/main; HEAD is the last commit",
+    )
     private val writeBaseline by option(metavar = "<file>", help = "record the current findings and exit 0").path()
 
     override fun help(context: Context) = "Deterministic whole-program Kotlin linter against AI slop."
@@ -141,6 +145,7 @@ private class CheckCommand(explicitSubcommand: Boolean) : KotachiCommand("kotach
             color,
             selection.baseline,
             writeBaseline,
+            since,
         )
         return check(options, out, err)
     }

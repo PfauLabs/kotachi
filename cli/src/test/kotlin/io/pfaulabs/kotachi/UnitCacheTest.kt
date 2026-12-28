@@ -67,6 +67,34 @@ class UnitCacheTest {
         assertSameExtraction(baseline, recovered, "recovered run differs from baseline")
     }
 
+    @Test
+    fun `an older state in another place shares what did not change and leaves the cache as it is`(
+        @TempDir cacheDir: Path,
+        @TempDir elsewhere: Path,
+    ) {
+        val case = Fixtures.repoRoot.resolve("tests/fixtures/unwired-code/reported")
+        val run = Fixtures.prepare(case, "unit-cache/older")
+        val env = TestEnv(run.loaded.model, jdkOf(run.loaded), cacheDir)
+        verifyColdAndWarm(env)
+
+        val older = elsewhere.toRealPath().resolve("older")
+        assertTrue(run.dir.toFile().copyRecursively(older.toFile()))
+        val appMainKt = older.resolve("app/src/main/kotlin/demo/app/Main.kt")
+        appMainKt.writeText(appMainKt.readText() + "\nfun olderHelper(): Int = 7\n")
+        val model = env.model.copy(root = older.toString())
+        val expected = assertOk(Extractor(model, env.jdk, cacheDir = null).extract())
+        repeat(2) {
+            val project = Path.of(env.model.root)
+            val actual = assertOk(Extractor(model, env.jdk, cacheDir = cacheDir, project = project).extract())
+            assertSameExtraction(expected, actual, "older state differs from its cold run")
+        }
+
+        env.all.forEach { assertEquals(env.staleTime, Files.getLastModifiedTime(it), "$it should stay") }
+        val apart = env.all.filter { Files.exists(it.resolveSibling("since").resolve(it.fileName)) }
+        assertEquals(listOf(env.appMain), apart, "only the changed unit should be cached apart")
+    }
+
+    @IgnorableReturnValue
     private fun verifyColdAndWarm(env: TestEnv): ExtractionResult.Ok {
         val baseline = assertOk(Extractor(env.model, env.jdk, cacheDir = null).extract())
         val cold = assertOk(Extractor(env.model, env.jdk, cacheDir = env.cacheDir).extract())
