@@ -54,14 +54,7 @@ internal class Base private constructor(val revision: String, private val top: P
         }
 
         val loaded = GradleModelLoader(root, session.progress, modelDir).load(session.exclude)
-        val needed = buildList {
-            for (unit in loaded.model.units) {
-                addAll(unit.generatedRoots)
-                addAll(unit.otherClassesDirs)
-                addAll(unit.classpath)
-            }
-        }
-        for (path in needed) {
+        for (path in loaded.model.units.flatMap(::outputsIn)) {
             // What an earlier build left in `build/` and no task of the model writes.
             val then = root.resolve(path)
             if (then.startsWith(root) && !then.exists()) {
@@ -83,15 +76,21 @@ internal class Base private constructor(val revision: String, private val top: P
         }
     }
 
+    private fun outputsIn(unit: UnitModel): List<String> = buildList {
+        addAll(unit.generatedRoots)
+        addAll(unit.otherClassesDirs)
+        addAll(unit.classpath)
+    }
+
     companion object {
         /** Looks up where `HEAD` of the repository around [dir] left the history of [revision]. */
         fun find(dir: Path, revision: String): Base {
-            val (exitCode, top, problem) = git(dir, "rev-parse", "--show-toplevel")
+            val (exitCode, stdout, stderr) = git(dir, "rev-parse", "--show-toplevel")
             if (exitCode != 0) {
-                throw ToolError("--since needs a git repository: ${problem.trim()}")
+                throw ToolError("--since needs a git repository: ${stderr.trim()}")
             }
 
-            val repo = Path.of(top.trimEnd('\r', '\n')).toRealPath()
+            val repo = Path.of(stdout.trimEnd('\r', '\n')).toRealPath()
             if (!hasCommit(repo, revision)) {
                 throw ToolError(
                     "--since: there is no commit `$revision` here; a shallow clone lacks it until it is fetched, " +
@@ -99,15 +98,19 @@ internal class Base private constructor(val revision: String, private val top: P
                 )
             }
 
-            val (unrelated, base) = git(repo, "merge-base", "--end-of-options", revision, "HEAD")
-            if (unrelated != 0) {
+            return Base(revision, repo, mergeBase(repo, revision))
+        }
+
+        private fun mergeBase(repo: Path, revision: String): String {
+            val (exitCode, stdout) = git(repo, "merge-base", "--end-of-options", revision, "HEAD")
+            if (exitCode != 0) {
                 throw ToolError(
                     "--since: `$revision` and HEAD have no commit in common here; a shallow clone may lack it, " +
                         "and `git fetch --unshallow` gets it",
                 )
             }
 
-            return Base(revision, repo, base.trim())
+            return stdout.trim()
         }
     }
 }
@@ -205,12 +208,12 @@ private fun hasCommit(repo: Path, revision: String): Boolean =
 
 @IgnorableReturnValue
 private fun requireGit(dir: Path, vararg args: String, index: Path? = null): String {
-    val (exitCode, output, problem) = git(dir, *args, index = index)
+    val (exitCode, stdout, stderr) = git(dir, *args, index = index)
     if (exitCode != 0) {
-        throw ToolError("git ${args.first()}: ${problem.trim()}")
+        throw ToolError("git ${args.first()}: ${stderr.trim()}")
     }
 
-    return output
+    return stdout
 }
 
 private fun git(dir: Path, vararg args: String, index: Path? = null): ProcessResult = try {
