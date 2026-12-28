@@ -53,12 +53,20 @@ fun kotachiCacheRoot(): Path {
 internal fun defaultCacheDir(): Path? =
     if (System.getenv("KOTACHI_NO_CACHE") == "1") null else kotachiCacheRoot().resolve("units")
 
-/** Reads and writes per-unit [CachedUnit] JSON files outside the analyzed project. */
-internal class UnitCache(cacheRoot: Path, repoRoot: Path) {
-    private val repoDir: Path = cacheRoot.resolve(sha256Hex(repoRoot.toString()).take(HASH_PREFIX_LENGTH))
+/**
+ * Reads and writes per-unit [CachedUnit] JSON files outside the analyzed project. An [older] state of the project has
+ * files of its own, so that it never replaces the current ones, and reads both.
+ */
+internal class UnitCache(cacheRoot: Path, repoRoot: Path, older: Boolean = false) {
+    private val currentDir: Path = cacheRoot.resolve(sha256Hex(repoRoot.toString()).take(HASH_PREFIX_LENGTH))
+    private val repoDir: Path = if (older) currentDir.resolve("since") else currentDir
 
-    fun read(unitId: String, expectedFingerprint: String): CachedUnit? {
-        val file = unitFile(unitId)
+    fun read(unitId: String, expectedFingerprint: String): CachedUnit? =
+        listOf(currentDir, repoDir).distinct().firstNotNullOfOrNull { dir ->
+            read(unitFile(dir, unitId), unitId, expectedFingerprint)
+        }
+
+    private fun read(file: Path, unitId: String, expectedFingerprint: String): CachedUnit? {
         if (!file.isRegularFile()) {
             return null
         }
@@ -82,7 +90,7 @@ internal class UnitCache(cacheRoot: Path, repoRoot: Path) {
     fun write(unit: CachedUnit) {
         try {
             Files.createDirectories(repoDir)
-            val target = unitFile(unit.unitId)
+            val target = unitFile(repoDir, unit.unitId)
             val prefix = "${target.fileName.toString().removeSuffix(".json")}-"
             val tmp = Files.createTempFile(repoDir, prefix, ".tmp")
             try {
@@ -104,7 +112,8 @@ internal class UnitCache(cacheRoot: Path, repoRoot: Path) {
         }
     }
 
-    private fun unitFile(unitId: String): Path = repoDir.resolve("${sha256Hex(unitId).take(HASH_PREFIX_LENGTH)}.json")
+    private fun unitFile(dir: Path, unitId: String): Path =
+        dir.resolve("${sha256Hex(unitId).take(HASH_PREFIX_LENGTH)}.json")
 }
 
 internal fun mergeCachedUnits(

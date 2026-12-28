@@ -1,5 +1,6 @@
 package io.pfaulabs.kotachi.semantic
 
+import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -23,12 +24,16 @@ internal fun Path.realOrNormalized(): Path = try {
     toAbsolutePath().normalize()
 }
 
-/** Computes transitive SHA-256 fingerprints over every input that affects a unit's extracted facts. */
+/**
+ * Computes transitive SHA-256 fingerprints over every input that affects a unit's extracted facts. Paths below the
+ * root count as paths below [project], so that an older state of a project, copied elsewhere, has the same ones.
+ */
 internal class UnitFingerprinter(
     root: Path,
     private val model: ProjectModel,
     private val jdkHome: Path,
     private val semanticModelsFingerprint: String = "",
+    private val project: Path = root,
 ) {
     private val normalizedRoot: Path = root.normalize()
     private val classpathHashes = TreeMap<String, String>()
@@ -61,8 +66,15 @@ internal class UnitFingerprinter(
         return transitive
     }
 
+    /** [text], a path or an option that may hold one, with the root of the build replaced by [project]. */
+    private fun inProject(text: String): String = when {
+        project == normalizedRoot -> text
+        text == normalizedRoot.toString() -> project.toString()
+        else -> text.replace("$normalizedRoot${File.separator}", "$project${File.separator}")
+    }
+
     private fun sessionFingerprint(): String {
-        val hasher = Hasher()
+        val hasher = Hasher(::inProject)
         val sortedUnits = model.units.sortedBy { it.id }
         hasher.field("formatVersion", FACTS_FORMAT_VERSION.toString())
         hasher.field("frontendKotlin", KotlinVersion.CURRENT.toString())
@@ -104,7 +116,7 @@ internal class UnitFingerprinter(
         sessionFp: String,
         commonOrder: List<Pair<String, List<List<String>>>>,
     ): String {
-        val hasher = Hasher()
+        val hasher = Hasher(::inProject)
         hasher.field("session", sessionFp)
         hashUnitMetadata(hasher, unit)
         if (unit.commonRoots.isNotEmpty()) {
@@ -130,7 +142,7 @@ internal class UnitFingerprinter(
             hasher.field("otherClasses", classpathEntryHash(normalizedRoot.resolve(dir).normalize().toString()))
         }
 
-        val classpath = unit.classpath.toSortedSet()
+        val classpath = unit.classpath.distinct().sortedBy(::inProject)
         hasher.field("classpath.count", classpath.size.toString())
         for (entry in classpath) {
             hasher.field("cp", classpathEntryHash(entry))
@@ -189,9 +201,7 @@ internal class UnitFingerprinter(
             path.isRegularFile() -> {
                 val canonical = path.realOrNormalized()
                 try {
-                    val size = Files.size(path)
-                    val mtime = Files.getLastModifiedTime(path).toMillis()
-                    "file|$canonical|$size|$mtime"
+                    "file|$canonical|${stamp(path)}"
                 } catch (_: IOException) {
                     "file|$canonical|io-error"
                 }
@@ -199,12 +209,12 @@ internal class UnitFingerprinter(
 
             path.isDirectory() -> {
                 val canonical = path.realOrNormalized()
-                val hasher = Hasher()
+                val hasher = Hasher(::inProject)
                 hasher.field("dir", canonical.toString())
                 for (file in walkSorted(path)) {
                     val rel = path.relativize(file).invariantSeparatorsPathString
                     val meta = try {
-                        "${Files.size(file)}|${Files.getLastModifiedTime(file).toMillis()}"
+                        stamp(file)
                     } catch (_: IOException) {
                         "io-error"
                     }
@@ -217,9 +227,16 @@ internal class UnitFingerprinter(
             else -> "other|$entry"
         }
     }
+
+    /** What tells a class file or a library apart. Builds write their own anew, so those count by content. */
+    private fun stamp(file: Path): String = if (file.startsWith(normalizedRoot)) {
+        Hasher().apply { file("content", file, buffer) }.hex()
+    } else {
+        "${Files.size(file)}|${Files.getLastModifiedTime(file).toMillis()}"
+    }
 }
 
-private class Hasher {
+private class Hasher(private val rename: (String) -> String = { it }) {
     private val digest: MessageDigest = MessageDigest.getInstance("SHA-256")
 
     fun field(name: String, value: String) {
@@ -259,7 +276,7 @@ private class Hasher {
     fun hex(): String = HEX_FORMAT.formatHex(digest.digest())
 
     private fun updateString(text: String) {
-        val encoded = text.toByteArray(Charsets.UTF_8)
+        val encoded = rename(text).toByteArray(Charsets.UTF_8)
         digest.update(encoded.size.toString().toByteArray(Charsets.UTF_8))
         digest.update(0)
         digest.update(encoded)

@@ -38,6 +38,7 @@ class RenderTest {
         assertEquals(1, root.getValue("count").jsonPrimitive.int)
         assertEquals(2, root.getValue("suppressed").jsonPrimitive.int)
         assertEquals(1, root.getValue("baselined").jsonPrimitive.int)
+        assertEquals(0, root.getValue("preexisting").jsonPrimitive.int)
 
         val first = root.getValue("findings").jsonArray.single().jsonObject
         assertEquals("blocking-in-async", first.getValue("rule").jsonPrimitive.content)
@@ -54,6 +55,16 @@ class RenderTest {
 
         val note = root.getValue("notes").jsonArray.single().jsonObject
         assertEquals("unused directive", note.getValue("message").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `the summary counts what is hidden`() {
+        val clean = CheckReport(emptyList(), suppressed = 1, baselined = 0, notes = emptyList())
+        assertEquals("kotachi: no findings (1 suppressed)", TextRenderer.summary(clean))
+        assertEquals(
+            "kotachi: no findings (1 suppressed, 14 not new since origin/main)",
+            TextRenderer.summary(clean.copy(preexisting = 14, since = "origin/main")),
+        )
     }
 
     @Test

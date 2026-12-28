@@ -92,11 +92,15 @@ internal object Fixtures {
         val dir = scratch.resolve(name)
         dir.toFile().deleteRecursively()
         copyTree(case, dir) { it.name != "expected.txt" }
+        addWrapper(dir)
+        val config = Config.load(dir)
+        FixtureRun(dir, GradleModelLoader(dir, silentProgress()).load(config.exclude.orEmpty()))
+    }
+
+    fun addWrapper(dir: Path) {
         Files.copy(repoRoot.resolve("gradlew"), dir.resolve("gradlew"))
         dir.resolve("gradlew").toFile().setExecutable(true)
         copyTree(repoRoot.resolve("gradle/wrapper"), dir.resolve("gradle/wrapper")) { true }
-        val config = Config.load(dir)
-        FixtureRun(dir, GradleModelLoader(dir, silentProgress()).load(config.exclude.orEmpty()))
     }
 
     fun report(run: FixtureRun, rule: String): String {

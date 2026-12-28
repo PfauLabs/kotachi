@@ -38,6 +38,8 @@ Agent instructions for `kotachi`. See `README.md` for the rule catalog.
   errors. Never report from what was analyzed so far.
 - **Leave the analyzed project alone:** kotachi passes its Gradle init script on the command line
   and writes nothing into the project. Child processes get an explicit environment.
+  `--since` (`Since.kt`) runs the project's older state in a copy in the temporary directory, which it
+  deletes, and never replaces the project's cached facts with older ones.
 - **One model task:** the Gradle plugin (`gradle-plugin/`) applies the CLI's own
   `kotachi-model.init.gradle`, so a build gives the same findings either way; change the model there
   only. The plugin is compiled for Kotlin 2.2 against Gradle's own stdlib and tested on Gradle 8.14.

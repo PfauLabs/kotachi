@@ -101,7 +101,7 @@ class FixTest {
         writeFile(root, "src/main/kotlin/demo/Main.kt", original)
 
         val loaded = LoadedModel(testProjectModel(root), emptyList())
-        val session = Session(Config(), listOf("overwide-contract"), emptySet(), loaded, silentProgress())
+        val session = Session(Config(), listOf("overwide-contract"), emptySet(), emptyList(), loaded, silentProgress())
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
         val code = PrintStream(out, true, Charsets.UTF_8).use { outStream ->
@@ -165,7 +165,7 @@ class FixTest {
         val selected = selectRules(Options(run.dir), config)
         val out = ByteArrayOutputStream()
         val code = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8).use { err ->
-            val session = Session(config, selected, emptySet(), run.loaded, Progress(false, err))
+            val session = Session(config, selected, emptySet(), emptyList(), run.loaded, Progress(false, err))
             PrintStream(out, true, Charsets.UTF_8).use { outStream ->
                 fix(session, options, viaPlugin = false, outStream, err)
             }

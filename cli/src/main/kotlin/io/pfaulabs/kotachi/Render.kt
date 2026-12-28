@@ -29,6 +29,9 @@ internal data class CheckReport(
     val suppressed: Int,
     val baselined: Int,
     val notes: List<Note>,
+    /** How many findings `--since` hides, and its revision. */
+    val preexisting: Int = 0,
+    val since: String? = null,
 )
 
 /** Reads project files once for diagnostic snippets. */
@@ -137,6 +140,10 @@ internal class TextRenderer(
                 extras += "${report.baselined} baselined"
             }
 
+            if (report.preexisting > 0) {
+                extras += "${report.preexisting} not new since ${report.since.orEmpty()}"
+            }
+
             val tail = if (extras.isEmpty()) "" else " (${extras.joinToString(", ")})"
             if (report.findings.isEmpty()) {
                 return "kotachi: no findings$tail"
@@ -159,6 +166,7 @@ internal object JsonRenderer {
             put("count", report.findings.size)
             put("suppressed", report.suppressed)
             put("baselined", report.baselined)
+            put("preexisting", report.preexisting)
             putJsonArray("findings") {
                 for (finding in report.findings) {
                     addJsonObject {

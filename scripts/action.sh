@@ -16,6 +16,7 @@ esac
 
 # Both kinds of `check` take a format, print the report, and return 0 (no findings), 1 (findings) or 2 (error).
 if grep -Eqs "^[^/]*[\"']io\.pfaulabs\.kotachi[\"']" "$INPUT_PATH/settings.gradle" "$INPUT_PATH/settings.gradle.kts"; then
+    [ -z "$INPUT_SINCE" ] || fail "since works with the kotachi command line only, and this build applies the kotachi Gradle plugin."
     echo "Running the kotachi Gradle plugin of this build."
     args=(:kotachiCheck)
     profile_flag=--rule-profile
@@ -76,6 +77,7 @@ fi
 [ -z "$INPUT_ONLY" ] || args+=(--only "$INPUT_ONLY")
 [ -z "$INPUT_IGNORE" ] || args+=(--ignore "$INPUT_IGNORE")
 [ -z "$INPUT_BASELINE" ] || args+=(--baseline "$INPUT_BASELINE")
+[ -z "$INPUT_SINCE" ] || args+=(--since "$INPUT_SINCE")
 
 # kotachi reports paths relative to the project, GitHub wants them relative to the repository.
 prefix=${INPUT_PATH#./}

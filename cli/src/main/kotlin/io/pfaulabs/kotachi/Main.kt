@@ -87,6 +87,8 @@ internal data class Options(
     val color: ColorMode = ColorMode.AUTO,
     val baseline: Path? = null,
     val writeBaseline: Path? = null,
+    /** The git revision whose findings are left out. */
+    val since: String? = null,
     /** A model directory the Gradle plugin wrote; kotachi then runs no Gradle itself. */
     val model: Path? = null,
     /** The Gradle plugin's `kotachi { }` block, in place of `kotachi.toml`. */
@@ -99,6 +101,8 @@ internal class Session(
     val selected: List<String>,
     /** Fingerprints of the findings the baseline hides. */
     val accepted: Set<String>,
+    /** The modules left out. */
+    val exclude: List<String>,
     val loaded: LoadedModel,
     val progress: Progress,
 ) {
@@ -126,7 +130,7 @@ internal fun openSession(options: Options, err: PrintStream, beforeLoad: (Path) 
         )
     }
 
-    return Session(config, selected, accepted, loaded, progress)
+    return Session(config, selected, accepted, exclude, loaded, progress)
 }
 
 internal fun check(options: Options, out: PrintStream, err: PrintStream = System.err): Int {
@@ -134,6 +138,12 @@ internal fun check(options: Options, out: PrintStream, err: PrintStream = System
         throw ToolError("--baseline and --write-baseline cannot be used together")
     }
 
+    if (options.since != null && options.writeBaseline != null) {
+        throw ToolError("--since and --write-baseline cannot be used together")
+    }
+
+    // A wrong revision should not take a whole check to notice.
+    val base = options.since?.let { Base.find(GradleModelLoader.findBuildRoot(options.path), it) }
     val session = openSession(options, err)
     val (active, suppressed, notes) = when (val analysis = session.analyze(err)) {
         is Analysis.Failed -> {
@@ -150,11 +160,15 @@ internal fun check(options: Options, out: PrintStream, err: PrintStream = System
         return EXIT_CLEAN
     }
 
-    val findings = active.filter { it.fingerprint !in session.accepted }
+    val unaccepted = active.filter { it.fingerprint !in session.accepted }
+    val known = base?.takeIf { unaccepted.isNotEmpty() }?.known(session, err).orEmpty()
+    val findings = unaccepted.filter { it.fingerprint !in known }
     val report = CheckReport(
         findings = findings,
         suppressed = suppressed,
-        baselined = active.size - findings.size,
+        baselined = active.size - unaccepted.size,
+        preexisting = unaccepted.size - findings.size,
+        since = options.since,
         notes = notes,
     )
     val text = when (options.format) {
@@ -193,8 +207,13 @@ internal fun analyze(
     System.getenv("KOTACHI_DUMP_MODEL")?.takeIf { it.isNotBlank() }?.let { file ->
         Files.writeString(Path.of(file), PRETTY.encodeToString(ProjectModel.serializer(), loaded.model) + "\n")
     }
-    val models = Config.resolveModels(Path.of(loaded.model.root), config)
-    val extractor = Extractor(loaded.model, jdkOf(loaded), semanticModels = models.semanticModels())
+    val models = Config.resolveModels(loaded.project, config)
+    val extractor = Extractor(
+        loaded.model,
+        jdkOf(loaded),
+        semanticModels = models.semanticModels(),
+        project = loaded.project,
+    )
     (val facts, val warnings) = when (val result = extractor.extract()) {
         is ExtractionResult.Ok -> {
             for (note in result.notes) {
