@@ -40,7 +40,7 @@ The Gradle settings plugin is the recommended setup. Add it to `settings.gradle.
 
 ```kotlin
 plugins {
-    id("io.pfaulabs.kotachi") version "0.13.3"
+    id("io.pfaulabs.kotachi") version "0.14.0"
 }
 ```
 

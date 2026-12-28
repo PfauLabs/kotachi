@@ -6,6 +6,8 @@ All notable changes to `kotachi` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
 ### Added
 
 - `kotachi check --since origin/main` reports only the findings that a branch adds, also those in files that it did not
@@ -462,7 +464,8 @@ All notable changes to `kotachi` are documented here. The format follows
   are kept. Java-only modules of the build are read (with their annotation processors' output) so
   Kotlin code that uses them resolves, and the build's Java toolchain is the JDK analyzed against.
 
-[unreleased]: https://github.com/OneMoreLint/kotachi/compare/v0.13.3...HEAD
+[unreleased]: https://github.com/OneMoreLint/kotachi/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/OneMoreLint/kotachi/compare/v0.13.3...v0.14.0
 [0.13.3]: https://github.com/OneMoreLint/kotachi/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/OneMoreLint/kotachi/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/OneMoreLint/kotachi/compare/v0.13.0...v0.13.1
