@@ -18,7 +18,14 @@ import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 
 /** What a git hook sets for its own repository and index, which would lead git astray in another one. */
-private val GIT_HOOK_VARIABLES = setOf("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX")
+private val GIT_HOOK_VARIABLES = setOf(
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_PREFIX",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+)
 
 /** The mode of a submodule's entry in `git ls-files --stage`. */
 private const val SUBMODULE = "160000 "
@@ -172,7 +179,8 @@ private fun sourcesOf(unit: UnitModel): List<String> = buildList {
 
 /** Copies the file [from], or the files under it, to where [to] in the older [tree] has none. */
 private fun copy(from: Path, to: Path, tree: Path) {
-    if (!from.exists()) {
+    // The directory for temporary files may be an ignored one.
+    if (!from.exists() || tree.startsWith(from)) {
         return
     }
 
